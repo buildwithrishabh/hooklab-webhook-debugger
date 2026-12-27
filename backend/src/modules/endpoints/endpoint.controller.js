@@ -34,7 +34,7 @@ function serializeEndpoint(endpoint, publicBaseUrl) {
   };
 }
 
-export function createEndpointController({ env, endpointCache }) {
+export function createEndpointController({ env, endpointCache, queues }) {
   // ================= CREATE ENDPOINT =================
   const createEndpoint = async (req, res, next) => {
     try {
@@ -263,6 +263,18 @@ export function createEndpointController({ env, endpointCache }) {
       }
 
       await endpointCache.invalidateBySlug(deleted.slug);
+
+      // Enqueue async cleanup of events, deliveries, and timelines
+      if (queues?.enqueueCleanup) {
+        try {
+          await queues.enqueueCleanup({
+            endpointId: String(deleted.id ?? deleted._id),
+            ownerId: String(req.user.id),
+          });
+        } catch {
+          // Fail-soft: endpoint is already deleted; TTL indexes still expire data
+        }
+      }
 
       return res.status(200).json({
         success: true,

@@ -40,6 +40,8 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(5),
+  DELIVERY_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).default(10_000),
 });
 
 // ================= VALIDATE & CACHE =================

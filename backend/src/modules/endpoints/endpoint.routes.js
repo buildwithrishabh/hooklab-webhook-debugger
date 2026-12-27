@@ -8,11 +8,12 @@ import {
 } from './endpoint.validators.js';
 import { createEndpointController } from './endpoint.controller.js';
 
-export function createEndpointRouter({ env, endpointCache, authenticate }) {
+export function createEndpointRouter({ env, endpointCache, authenticate, queues }) {
   const router = Router();
   const controller = createEndpointController({
     env,
     endpointCache,
+    queues,
   });
 
   router.use(authenticate);

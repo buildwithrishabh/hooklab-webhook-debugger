@@ -96,6 +96,10 @@ export function createRealtimeServer({ httpServer, env, logger }) {
     ws.to(`endpoint:${endpointId}`).emit('webhook:received', eventSummary);
   };
 
+  const emitDeliveryUpdated = (endpointId, deliverySummary) => {
+    ws.to(`endpoint:${endpointId}`).emit('delivery:updated', deliverySummary);
+  };
+
   const close = () =>
     new Promise((resolve) => {
       io.close(() => resolve());
@@ -105,6 +109,7 @@ export function createRealtimeServer({ httpServer, env, logger }) {
     io,
     ws,
     emitWebhookReceived,
+    emitDeliveryUpdated,
     close,
   };
 }

@@ -71,7 +71,7 @@ describe('Phase 0 HTTP foundation', () => {
       data: {
         name: 'HookLab API',
         version: 'v1',
-        status: 'phase-2-ready',
+        status: 'phase-3-ready',
       },
     });
   });

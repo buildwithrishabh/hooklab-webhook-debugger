@@ -9,11 +9,15 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
+    "worker": "node src/worker.js",
+    "worker:dev": "node --watch src/worker.js",
     "test": "vitest run",
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@socket.io/redis-emitter": "^5.1.0",
     "bcryptjs": "^3.0.3",
+    "bullmq": "^6.9.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",

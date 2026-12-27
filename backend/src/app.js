@@ -14,6 +14,11 @@ import {
   createEndpointEventsRouter,
   createEventsRouter,
 } from './modules/events/event.routes.js';
+import {
+  createDeliveriesRouter,
+  createEndpointDeliveriesRouter,
+  createEventDeliveriesRouter,
+} from './modules/deliveries/delivery.routes.js';
 
 export function createApp({
   env,
@@ -22,6 +27,8 @@ export function createApp({
   checkRedis,
   endpointCache,
   realtime,
+  queues,
+  ssrfCheck,
 }) {
   const app = express();
 
@@ -94,7 +101,7 @@ export function createApp({
       data: {
         name: 'HookLab API',
         version: 'v1',
-        status: 'phase-2-ready',
+        status: 'phase-3-ready',
       },
     });
   });
@@ -116,18 +123,51 @@ export function createApp({
         env,
         endpointCache,
         authenticate,
+        queues,
       }),
       createEndpointEventsRouter({
         authenticate,
-      })
+      }),
+      ...(queues
+        ? [
+            createEndpointDeliveriesRouter({
+              env,
+              queues,
+              authenticate,
+              ssrfCheck,
+            }),
+          ]
+        : [])
     );
 
     app.use(
       '/api/v1/events',
       createEventsRouter({
         authenticate,
-      })
+      }),
+      ...(queues
+        ? [
+            createEventDeliveriesRouter({
+              env,
+              queues,
+              authenticate,
+              ssrfCheck,
+            }),
+          ]
+        : [])
     );
+
+    if (queues) {
+      app.use(
+        '/api/v1/deliveries',
+        createDeliveriesRouter({
+          env,
+          queues,
+          authenticate,
+          ssrfCheck,
+        })
+      );
+    }
   }
 
   app.use(notFoundHandler);

@@ -11,6 +11,7 @@ import {
 import { createApp } from './app.js';
 import { createEndpointCache } from './modules/endpoints/endpoint.cache.js';
 import { createRealtimeServer } from './modules/realtime/socket.js';
+import { createQueues } from './queues/queues.js';
 
 async function startServer() {
   // 1. Load config (.env) and logger
@@ -22,8 +23,9 @@ async function startServer() {
   await connectMongo(env.MONGO_URI, logger);
   await connectRedis(redisClient);
 
-  // 3. Create Express app, HTTP server, and attach Socket.IO
+  // 3. Create Express app, HTTP server, queues, and attach Socket.IO
   const endpointCache = createEndpointCache({ redis: redisClient, logger });
+  const queues = createQueues({ redisUrl: env.REDIS_URL, logger });
   let realtime = null;
   const realtimeProxy = {
     emitWebhookReceived: (endpointId, eventSummary) =>
@@ -36,6 +38,7 @@ async function startServer() {
     checkRedis: () => pingRedis(redisClient),
     endpointCache,
     realtime: realtimeProxy,
+    queues,
   });
 
   // 4. Start listening for HTTP & WebSocket requests
@@ -66,6 +69,7 @@ async function startServer() {
       await new Promise((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));
       });
+      await queues.close();
       await disconnectRedis(redisClient, logger);
       await disconnectMongo(logger);
 
