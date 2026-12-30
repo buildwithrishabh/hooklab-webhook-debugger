@@ -71,6 +71,18 @@ export async function enqueueCleanup({ endpointId, ownerId }) {
   return jobId;
 }
 
+export async function getQueueStats() {
+  const { deliveryQueue: dQueue, cleanupQueue: cQueue } = ensureQueues();
+  const [delivery, cleanup] = await Promise.all([
+    dQueue.getJobCounts('waiting', 'active', 'delayed', 'failed', 'completed'),
+    cQueue.getJobCounts('waiting', 'active', 'delayed', 'failed', 'completed'),
+  ]);
+  return {
+    [DELIVERY_QUEUE_NAME]: delivery,
+    [CLEANUP_QUEUE_NAME]: cleanup,
+  };
+}
+
 export async function closeQueues() {
   if (!queueConnection) {
     return;

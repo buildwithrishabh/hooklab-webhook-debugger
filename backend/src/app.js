@@ -20,6 +20,7 @@ import {
   endpointDeliveriesRouter,
   eventDeliveriesRouter,
 } from './modules/deliveries/delivery.routes.js';
+import { adminRouter } from './modules/admin/admin.routes.js';
 
 const env = getEnv();
 
@@ -92,6 +93,7 @@ app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/endpoints', endpointRouter, endpointEventsRouter, endpointDeliveriesRouter);
 app.use('/api/v1/events', eventsRouter, eventDeliveriesRouter);
 app.use('/api/v1/deliveries', deliveriesRouter);
+app.use('/api/v1/admin', adminRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
