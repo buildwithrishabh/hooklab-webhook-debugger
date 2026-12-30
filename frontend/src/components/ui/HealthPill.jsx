@@ -6,20 +6,39 @@ export function HealthPill({ compact = false }) {
 
   useEffect(() => {
     let active = true;
+    let inFlightController = null;
+
     const load = () => {
-      fetchHealthReady()
+      if (document.visibilityState === 'hidden') return;
+      inFlightController?.abort();
+      const controller = new AbortController();
+      inFlightController = controller;
+
+      fetchHealthReady({ signal: controller.signal })
         .then((res) => {
-          if (active) setHealth(res);
+          if (active && !controller.signal.aborted) setHealth(res);
         })
-        .catch(() => {
+        .catch((err) => {
+          if (err?.name === 'AbortError') return;
           if (active) setHealth({ status: 'unreachable', mongodb: 'down', redis: 'down' });
         });
     };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        load();
+      }
+    };
+
     load();
-    const timer = setInterval(load, 30000);
+    const timer = setInterval(load, 30_000);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
     return () => {
       active = false;
+      inFlightController?.abort();
       clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, []);
 

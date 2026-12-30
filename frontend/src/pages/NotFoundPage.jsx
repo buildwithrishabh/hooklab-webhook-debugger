@@ -10,7 +10,7 @@ export function NotFoundPage() {
       <p className="mt-2 text-sm text-slate-400 max-w-sm">
         The route you requested doesn&apos;t exist in HookLab.
       </p>
-      <Link to="/" className="mt-6">
+      <Link to="/dashboard" className="mt-6">
         <Button variant="secondary" size="sm">
           <ArrowLeft className="w-3.5 h-3.5" />
           Back to Endpoints

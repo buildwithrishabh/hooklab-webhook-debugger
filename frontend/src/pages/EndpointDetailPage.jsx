@@ -15,7 +15,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { api } from '../lib/api.js';
+import { api, isRequestAborted } from '../lib/api.js';
 import { connectSocket } from '../lib/socket.js';
 import {
   buildCurlSnippet,
@@ -55,6 +55,10 @@ export function EndpointDetailPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const searchInputRef = useRef(null);
+  const eventsAbortRef = useRef(null);
+  const deliveriesAbortRef = useRef(null);
+  const detailAbortRef = useRef(null);
+  const latestDetailIdRef = useRef(null);
 
   const [endpoint, setEndpoint] = useState(null);
   const [loadingEndpoint, setLoadingEndpoint] = useState(true);
@@ -72,6 +76,7 @@ export function EndpointDetailPage() {
     validationStatus: '',
     search: '',
   });
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedEventId, setSelectedEventId] = useState(null);
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [eventTimeline, setEventTimeline] = useState([]);
@@ -111,7 +116,7 @@ export function EndpointDetailPage() {
       setEndpoint(res.data?.endpoint || null);
     } catch (err) {
       toast.error(err.message || 'Endpoint not found');
-      navigate('/', { replace: true });
+      navigate('/dashboard', { replace: true });
     } finally {
       setLoadingEndpoint(false);
     }
@@ -121,50 +126,83 @@ export function EndpointDetailPage() {
     loadEndpoint();
   }, [loadEndpoint]);
 
-  // Load events
+  // Debounce event search input by 250ms
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(filters.search.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [filters.search]);
+
+  // Load events (cancellable via AbortController)
   const loadEvents = useCallback(
     async (quiet = false) => {
+      eventsAbortRef.current?.abort();
+      const controller = new AbortController();
+      eventsAbortRef.current = controller;
+
       if (!quiet) setLoadingEvents(true);
       try {
-        const res = await api.listEvents(endpointId, {
-          page: filters.page,
-          limit: 25,
-          method: filters.method || undefined,
-          signatureStatus: filters.signatureStatus || undefined,
-          validationStatus: filters.validationStatus || undefined,
-          search: filters.search.trim() || undefined,
-        });
+        const res = await api.listEvents(
+          endpointId,
+          {
+            page: filters.page,
+            limit: 25,
+            method: filters.method || undefined,
+            signatureStatus: filters.signatureStatus || undefined,
+            validationStatus: filters.validationStatus || undefined,
+            search: debouncedSearch || undefined,
+          },
+          { signal: controller.signal }
+        );
+        if (controller.signal.aborted) return;
         setEvents(res.data || []);
         if (res.meta) setEventsMeta(res.meta);
       } catch (err) {
+        if (isRequestAborted(err)) return;
         toast.error(err.message || 'Failed to load events');
       } finally {
-        setLoadingEvents(false);
+        if (!controller.signal.aborted) {
+          setLoadingEvents(false);
+        }
       }
     },
-    [endpointId, filters, toast]
+    [endpointId, filters.page, filters.method, filters.signatureStatus, filters.validationStatus, debouncedSearch, toast]
   );
 
   useEffect(() => {
     loadEvents();
+    return () => eventsAbortRef.current?.abort();
   }, [loadEvents]);
 
-  // Load deliveries tab
+  // Load deliveries tab (cancellable via AbortController)
   const loadDeliveries = useCallback(
     async (page = 1) => {
+      deliveriesAbortRef.current?.abort();
+      const controller = new AbortController();
+      deliveriesAbortRef.current = controller;
+
       setLoadingDeliveries(true);
       try {
-        const res = await api.listEndpointDeliveries(endpointId, {
-          page,
-          limit: 20,
-          status: deliveryStatusFilter || undefined,
-        });
+        const res = await api.listEndpointDeliveries(
+          endpointId,
+          {
+            page,
+            limit: 20,
+            status: deliveryStatusFilter || undefined,
+          },
+          { signal: controller.signal }
+        );
+        if (controller.signal.aborted) return;
         setDeliveries(res.data || []);
         if (res.meta) setDeliveriesMeta(res.meta);
       } catch (err) {
+        if (isRequestAborted(err)) return;
         toast.error(err.message || 'Failed to load deliveries');
       } finally {
-        setLoadingDeliveries(false);
+        if (!controller.signal.aborted) {
+          setLoadingDeliveries(false);
+        }
       }
     },
     [endpointId, deliveryStatusFilter, toast]
@@ -174,30 +212,44 @@ export function EndpointDetailPage() {
     if (activeTab === 'deliveries') {
       loadDeliveries(1);
     }
+    return () => deliveriesAbortRef.current?.abort();
   }, [activeTab, loadDeliveries]);
 
-  // Select event & fetch details + timeline + deliveries
+  // Select event & fetch details + timeline + deliveries (cancels stale requests on rapid j/k)
   const openEventDetail = useCallback(
     async (evId) => {
+      detailAbortRef.current?.abort();
+      const controller = new AbortController();
+      detailAbortRef.current = controller;
+      latestDetailIdRef.current = evId;
+
       setSelectedEventId(evId);
       setLoadingDetail(true);
       try {
         const [evRes, tlRes, delRes] = await Promise.all([
-          api.getEvent(evId),
-          api.getEventTimeline(evId),
-          api.listEventDeliveries(evId),
+          api.getEvent(evId, { signal: controller.signal }),
+          api.getEventTimeline(evId, { signal: controller.signal }),
+          api.listEventDeliveries(evId, { signal: controller.signal }),
         ]);
+        if (controller.signal.aborted || latestDetailIdRef.current !== evId) return;
         setSelectedEvent(evRes.data?.event || null);
         setEventTimeline(tlRes.data || []);
         setEventDeliveries(delRes.data || []);
       } catch (err) {
+        if (isRequestAborted(err)) return;
         toast.error(err.message || 'Failed to load event details');
       } finally {
-        setLoadingDetail(false);
+        if (!controller.signal.aborted && latestDetailIdRef.current === evId) {
+          setLoadingDetail(false);
+        }
       }
     },
     [toast]
   );
+
+  useEffect(() => {
+    return () => detailAbortRef.current?.abort();
+  }, []);
 
   // Socket.IO realtime subscription
   useEffect(() => {
@@ -407,7 +459,7 @@ export function EndpointDetailPage() {
     try {
       await api.deleteEndpoint(endpoint.id);
       toast.success(`Deleted "${endpoint.name}"`);
-      navigate('/', { replace: true });
+      navigate('/dashboard', { replace: true });
     } catch (err) {
       toast.error(err.message || 'Failed to delete endpoint');
       setDeleting(false);
@@ -431,7 +483,7 @@ export function EndpointDetailPage() {
     <AppShell
       breadcrumbs={
         <div className="flex items-center gap-2 truncate">
-          <Link to="/" className="hover:text-white transition-colors shrink-0">
+          <Link to="/dashboard" className="hover:text-white transition-colors shrink-0">
             Endpoints
           </Link>
           <span className="text-slate-600">/</span>
@@ -710,7 +762,10 @@ export function EndpointDetailPage() {
               <div className="flex items-center gap-2">
                 <select
                   value={deliveryStatusFilter}
-                  onChange={(e) => setDeliveryStatusFilter(e.target.value)}
+                  onChange={(e) => {
+                    setDeliveryStatusFilter(e.target.value);
+                    setDeliveriesMeta((prev) => ({ ...prev, page: 1 }));
+                  }}
                   aria-label="Filter deliveries by status"
                   className="rounded-lg border border-[#2b374d] bg-[#0d1118] px-2.5 py-1.5 font-mono text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
                 >
@@ -785,6 +840,35 @@ export function EndpointDetailPage() {
                     ))}
                   </tbody>
                 </table>
+                {deliveriesMeta.totalPages > 1 && (
+                  <div className="flex items-center justify-between border-t border-[#1e2736] bg-[#0a0d14] px-4 py-2.5 font-mono text-[11px] text-slate-400">
+                    <span className="tabular-nums">
+                      Page {deliveriesMeta.page} / {deliveriesMeta.totalPages} ({deliveriesMeta.total} total)
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        variant="secondary"
+                        size="xs"
+                        disabled={deliveriesMeta.page <= 1}
+                        onClick={() => loadDeliveries(Math.max(1, deliveriesMeta.page - 1))}
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                        Previous
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="xs"
+                        disabled={deliveriesMeta.page >= deliveriesMeta.totalPages}
+                        onClick={() =>
+                          loadDeliveries(Math.min(deliveriesMeta.totalPages, deliveriesMeta.page + 1))
+                        }
+                      >
+                        Next
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>

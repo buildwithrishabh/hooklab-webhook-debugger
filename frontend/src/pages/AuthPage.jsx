@@ -29,7 +29,7 @@ export function AuthPage({ defaultMode = 'login' }) {
   const [error, setError] = useState('');
 
   if (isAuthenticated) {
-    const dest = location.state?.from?.pathname || '/';
+    const dest = location.state?.from?.pathname || '/dashboard';
     return <Navigate to={dest} replace />;
   }
 
@@ -45,7 +45,7 @@ export function AuthPage({ defaultMode = 'login' }) {
         await login({ email: email.trim(), password });
         toast.success('Signed in');
       }
-      navigate('/', { replace: true });
+      navigate('/dashboard', { replace: true });
     } catch (err) {
       setError(err.message || 'Authentication failed');
     } finally {

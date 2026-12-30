@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  ChevronLeft,
+  ChevronRight,
   Database,
   RefreshCw,
   Search,
@@ -9,7 +11,7 @@ import {
   Users,
   Webhook,
 } from 'lucide-react';
-import { api } from '../lib/api.js';
+import { api, isRequestAborted } from '../lib/api.js';
 import { formatDateTime } from '../lib/format.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -26,7 +28,9 @@ export function AdminPage() {
   const [health, setHealth] = useState(null);
   const [users, setUsers] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 20, total: 0, totalPages: 1 });
+  const abortRef = useRef(null);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [suspendedFilter, setSuspendedFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -35,37 +39,61 @@ export function AdminPage() {
   const [suspendReason, setSuspendReason] = useState('');
   const [updatingUser, setUpdatingUser] = useState(false);
 
+  // Debounce user search input by 250ms and reset to page 1
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPagination((prev) => (prev.page === 1 ? prev : { ...prev, page: 1 }));
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   const loadAll = useCallback(
     async (quiet = false) => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
       if (quiet) setRefreshing(true);
       else setLoading(true);
       try {
         const [statsRes, healthRes, usersRes] = await Promise.all([
-          api.adminStats(),
-          api.adminHealth().catch((err) => ({ data: { status: 'degraded', error: err.message } })),
-          api.adminUsers({
-            page: pagination.page,
-            limit: 20,
-            search: search.trim() || undefined,
-            isSuspended: suspendedFilter === '' ? undefined : suspendedFilter,
+          api.adminStats({ signal: controller.signal }),
+          api.adminHealth({ signal: controller.signal }).catch((err) => {
+            if (isRequestAborted(err)) throw err;
+            return { data: { status: 'degraded', error: err.message } };
           }),
+          api.adminUsers(
+            {
+              page: pagination.page,
+              limit: 20,
+              search: debouncedSearch || undefined,
+              isSuspended: suspendedFilter === '' ? undefined : suspendedFilter,
+            },
+            { signal: controller.signal }
+          ),
         ]);
+        if (controller.signal.aborted) return;
         setStats(statsRes.data);
         setHealth(healthRes.data);
         setUsers(usersRes.data?.users || []);
         if (usersRes.data?.pagination) setPagination(usersRes.data.pagination);
       } catch (err) {
+        if (isRequestAborted(err)) return;
         toast.error(err.message || 'Failed to load admin console');
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
-    [pagination.page, search, suspendedFilter, toast]
+    [pagination.page, debouncedSearch, suspendedFilter, toast]
   );
 
   useEffect(() => {
     loadAll();
+    return () => abortRef.current?.abort();
   }, [loadAll]);
 
   async function handleConfirmSuspend() {
@@ -236,7 +264,10 @@ export function AdminPage() {
                   </div>
                   <select
                     value={suspendedFilter}
-                    onChange={(e) => setSuspendedFilter(e.target.value)}
+                    onChange={(e) => {
+                      setSuspendedFilter(e.target.value);
+                      setPagination((prev) => (prev.page === 1 ? prev : { ...prev, page: 1 }));
+                    }}
                     aria-label="Filter users by status"
                     className="rounded-lg border border-[#2b374d] bg-[#090c12] px-2.5 py-1.5 font-mono text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
                   >
@@ -311,6 +342,40 @@ export function AdminPage() {
                   </tbody>
                 </table>
               </div>
+              {pagination.totalPages > 1 && (
+                <div className="flex items-center justify-between border-t border-[#1e2736] bg-[#0a0d14] px-4 py-2.5 font-mono text-[11px] text-slate-400">
+                  <span className="tabular-nums">
+                    Page {pagination.page} / {pagination.totalPages} ({pagination.total} total)
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      disabled={pagination.page <= 1}
+                      onClick={() =>
+                        setPagination((prev) => ({ ...prev, page: Math.max(1, prev.page - 1) }))
+                      }
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      Previous
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      disabled={pagination.page >= pagination.totalPages}
+                      onClick={() =>
+                        setPagination((prev) => ({
+                          ...prev,
+                          page: Math.min(prev.totalPages, prev.page + 1),
+                        }))
+                      }
+                    >
+                      Next
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           </>
         )}

@@ -1,12 +1,19 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { ToastProvider } from './context/ToastContext.jsx';
 import { Spinner } from './components/ui/Spinner.jsx';
+import { HomePage } from './pages/HomePage.jsx';
 import { AuthPage } from './pages/AuthPage.jsx';
 import { DashboardPage } from './pages/DashboardPage.jsx';
-import { EndpointDetailPage } from './pages/EndpointDetailPage.jsx';
-import { AdminPage } from './pages/AdminPage.jsx';
 import { NotFoundPage } from './pages/NotFoundPage.jsx';
+
+const EndpointDetailPage = lazy(() =>
+  import('./pages/EndpointDetailPage.jsx').then((m) => ({ default: m.EndpointDetailPage }))
+);
+const AdminPage = lazy(() =>
+  import('./pages/AdminPage.jsx').then((m) => ({ default: m.AdminPage }))
+);
 
 function RequireAuth({ children, adminOnly = false }) {
   const { isAuthenticated, isAdmin, isInitializing } = useAuth();
@@ -21,10 +28,21 @@ function RequireAuth({ children, adminOnly = false }) {
   }
 
   if (adminOnly && !isAdmin) {
-    return <Navigate to="/" replace />;
+    return <Navigate to="/dashboard" replace />;
   }
 
   return children;
+}
+
+function RootRoute() {
+  const { isAuthenticated, isInitializing } = useAuth();
+  if (isInitializing) {
+    return <HomePage />;
+  }
+  if (isAuthenticated) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  return <HomePage />;
 }
 
 export default function App() {
@@ -32,37 +50,41 @@ export default function App() {
     <ToastProvider>
       <AuthProvider>
         <BrowserRouter>
-          <Routes>
-            <Route path="/login" element={<AuthPage defaultMode="login" />} />
-            <Route path="/register" element={<AuthPage defaultMode="register" />} />
+          <Suspense fallback={<Spinner fullScreen label="Loading page…" />}>
+            <Routes>
+              <Route path="/" element={<RootRoute />} />
+              <Route path="/home" element={<HomePage />} />
+              <Route path="/login" element={<AuthPage defaultMode="login" />} />
+              <Route path="/register" element={<AuthPage defaultMode="register" />} />
 
-            <Route
-              path="/"
-              element={
-                <RequireAuth>
-                  <DashboardPage />
-                </RequireAuth>
-              }
-            />
-            <Route
-              path="/endpoints/:endpointId"
-              element={
-                <RequireAuth>
-                  <EndpointDetailPage />
-                </RequireAuth>
-              }
-            />
-            <Route
-              path="/admin"
-              element={
-                <RequireAuth adminOnly>
-                  <AdminPage />
-                </RequireAuth>
-              }
-            />
+              <Route
+                path="/dashboard"
+                element={
+                  <RequireAuth>
+                    <DashboardPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/endpoints/:endpointId"
+                element={
+                  <RequireAuth>
+                    <EndpointDetailPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/admin"
+                element={
+                  <RequireAuth adminOnly>
+                    <AdminPage />
+                  </RequireAuth>
+                }
+              />
 
-            <Route path="*" element={<NotFoundPage />} />
-          </Routes>
+              <Route path="*" element={<NotFoundPage />} />
+            </Routes>
+          </Suspense>
         </BrowserRouter>
       </AuthProvider>
     </ToastProvider>

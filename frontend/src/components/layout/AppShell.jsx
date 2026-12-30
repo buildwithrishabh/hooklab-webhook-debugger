@@ -41,7 +41,7 @@ export function AppShell({ children, topbarRight, breadcrumbs }) {
       {/* Brand */}
       <div className="flex h-13 items-center justify-between border-b border-[#1e2736] px-3.5 shrink-0">
         <Link
-          to="/"
+          to="/dashboard"
           onClick={() => setMobileOpen(false)}
           className="flex items-center gap-2.5 text-white font-semibold tracking-tight"
         >
@@ -66,7 +66,7 @@ export function AppShell({ children, topbarRight, breadcrumbs }) {
         <p className="px-2.5 pb-1 text-[10px] font-mono uppercase tracking-wider text-slate-500">
           Workspace
         </p>
-        <NavLink to="/" end onClick={() => setMobileOpen(false)} className={navLinkClass}>
+        <NavLink to="/dashboard" end onClick={() => setMobileOpen(false)} className={navLinkClass}>
           <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
           <span>Endpoints</span>
         </NavLink>
