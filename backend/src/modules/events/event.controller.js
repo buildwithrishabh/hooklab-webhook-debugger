@@ -1,4 +1,5 @@
 import { createError } from '../../lib/errors.js';
+import { compareEvents } from '../../lib/eventDiff.js';
 import { Endpoint } from '../endpoints/endpoint.model.js';
 import { WebhookEvent } from './webhookEvent.model.js';
 import { EventTimeline } from './eventTimeline.model.js';
@@ -165,6 +166,49 @@ export const getEvent = async (req, res, next) => {
       return next(error);
     }
   };
+
+  // ================= COMPARE TWO EVENTS =================
+export const compareEndpointEvents = async (req, res, next) => {
+  try {
+    const { endpointId } = req.params;
+    const { leftId, rightId } = req.query;
+
+    const endpoint = await Endpoint.findOne({
+      _id: endpointId,
+      ownerId: req.user.id,
+    })
+      .select('_id')
+      .exec();
+
+    if (!endpoint) {
+      return next(createError.notFound('Endpoint not found'));
+    }
+
+    const [leftEvent, rightEvent] = await Promise.all([
+      WebhookEvent.findOne({
+        _id: leftId,
+        endpointId,
+        ownerId: req.user.id,
+      }).exec(),
+      WebhookEvent.findOne({
+        _id: rightId,
+        endpointId,
+        ownerId: req.user.id,
+      }).exec(),
+    ]);
+
+    if (!leftEvent || !rightEvent) {
+      return next(createError.notFound('One or both events were not found'));
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: compareEvents(leftEvent, rightEvent),
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
 
   // ================= GET EVENT TIMELINE =================
 export const getEventTimeline = async (req, res, next) => {

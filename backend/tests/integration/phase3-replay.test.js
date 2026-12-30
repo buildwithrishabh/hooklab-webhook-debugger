@@ -524,4 +524,174 @@ describe('Phase 3 — Delivery & cleanup job processors', () => {
     expect(counts.deliveries).toBe(1);
     expect(counts.timelines).toBeGreaterThanOrEqual(2);
   });
+
+  it('blocks execution-time SSRF (DNS rebinding) with UnrecoverableError and logs reason', async () => {
+    const { app } = createTestHarness();
+    const { token, endpoint, eventId } = await seedOwnerEndpointAndEvent(app);
+
+    const replayRes = await request(app)
+      .post(`/api/v1/events/${eventId}/replays`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+    const deliveryId = replayRes.body.data.deliveryId;
+
+    const ssrfGuard = await import('../../src/lib/ssrfGuard.js');
+    const spy = vi
+      .spyOn(ssrfGuard, 'validateReplayUrl')
+      .mockRejectedValueOnce(new Error('Replay target resolves to a disallowed IP address'));
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+
+    await expect(
+      processDeliveryJob({
+        data: {
+          deliveryId,
+          eventId,
+          endpointId: endpoint.id,
+          targetUrl: 'https://rebind.example.com/hook',
+        },
+        opts: { attempts: 3 },
+      })
+    ).rejects.toBeInstanceOf(UnrecoverableError);
+
+    spy.mockRestore();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    const stored = stores.deliveries.get(deliveryId);
+    expect(stored.status).toBe('failed');
+    expect(stored.completedAt).toBeTruthy();
+    expect(stored.attempts[0].errorMessage).toMatch(/disallowed IP/i);
+    expect(
+      stores.timelines.some(
+        (t) => t.type === 'delivery_failed' && t.metadata?.reason === 'SSRF_BLOCKED'
+      )
+    ).toBe(true);
+  });
+
+  it('handles request timeout (AbortError) as retryable and records timeout message', async () => {
+    const { app } = createTestHarness();
+    const { token, endpoint, eventId } = await seedOwnerEndpointAndEvent(app);
+
+    const replayRes = await request(app)
+      .post(`/api/v1/events/${eventId}/replays`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+    const deliveryId = replayRes.body.data.deliveryId;
+
+    vi.stubGlobal('fetch', async () => {
+      const err = new Error('The operation was aborted');
+      err.name = 'AbortError';
+      throw err;
+    });
+
+    await expect(
+      processDeliveryJob({
+        data: {
+          deliveryId,
+          eventId,
+          endpointId: endpoint.id,
+          targetUrl: 'https://hooks.example.com/replay',
+        },
+        opts: { attempts: 3 },
+      })
+    ).rejects.toThrow(/timed out/i);
+
+    const stored = stores.deliveries.get(deliveryId);
+    expect(stored.status).toBe('queued');
+    expect(stored.attemptCount).toBe(1);
+    expect(stored.attempts[0].errorMessage).toMatch(/Request timed out after 5000ms/);
+  });
+
+  it('fails immediately with UnrecoverableError when source WebhookEvent is deleted', async () => {
+    const { app } = createTestHarness();
+    const { token, endpoint, eventId } = await seedOwnerEndpointAndEvent(app);
+
+    const replayRes = await request(app)
+      .post(`/api/v1/events/${eventId}/replays`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+    const deliveryId = replayRes.body.data.deliveryId;
+
+    stores.events.delete(eventId);
+
+    await expect(
+      processDeliveryJob({
+        data: {
+          deliveryId,
+          eventId,
+          endpointId: endpoint.id,
+          targetUrl: 'https://hooks.example.com/replay',
+        },
+        opts: { attempts: 3 },
+      })
+    ).rejects.toBeInstanceOf(UnrecoverableError);
+
+    const stored = stores.deliveries.get(deliveryId);
+    expect(stored.status).toBe('failed');
+    expect(stored.completedAt).toBeTruthy();
+    expect(emitted.some((e) => e.payload.status === 'failed')).toBe(true);
+  });
+
+  it('skips processing when delivery is already succeeded', async () => {
+    const { app } = createTestHarness();
+    const { token, endpoint, eventId } = await seedOwnerEndpointAndEvent(app);
+
+    const replayRes = await request(app)
+      .post(`/api/v1/events/${eventId}/replays`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+    const deliveryId = replayRes.body.data.deliveryId;
+    stores.deliveries.get(deliveryId).status = 'succeeded';
+
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const result = await processDeliveryJob({
+      data: {
+        deliveryId,
+        eventId,
+        endpointId: endpoint.id,
+        targetUrl: 'https://hooks.example.com/replay',
+      },
+      opts: { attempts: 3 },
+    });
+
+    expect(result).toEqual({ skipped: true });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([408, 429])('treats HTTP %i as retryable rather than UnrecoverableError', async (statusCode) => {
+    const { app } = createTestHarness();
+    const { token, endpoint, eventId } = await seedOwnerEndpointAndEvent(app);
+
+    const replayRes = await request(app)
+      .post(`/api/v1/events/${eventId}/replays`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+    const deliveryId = replayRes.body.data.deliveryId;
+
+    vi.stubGlobal('fetch', async () => new Response('retry me', { status: statusCode }));
+
+    let caught;
+    try {
+      await processDeliveryJob({
+        data: {
+          deliveryId,
+          eventId,
+          endpointId: endpoint.id,
+          targetUrl: 'https://hooks.example.com/replay',
+        },
+        opts: { attempts: 3 },
+      });
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(Error);
+    expect(caught).not.toBeInstanceOf(UnrecoverableError);
+    expect(caught.message).toMatch(new RegExp(`HTTP ${statusCode}`));
+    expect(stores.deliveries.get(deliveryId).status).toBe('queued');
+    expect(
+      stores.timelines.some((t) => t.type === 'delivery_attempted' && t.metadata?.statusCode === statusCode)
+    ).toBe(true);
+  });
 });

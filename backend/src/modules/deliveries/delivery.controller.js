@@ -234,6 +234,133 @@ export const listEndpointDeliveries = async (req, res, next) => {
     }
   };
 
+  // ================= BATCH REPLAY FAILED DELIVERIES =================
+export const replayFailedDeliveries = async (req, res, next) => {
+  const env = getEnv();
+  try {
+    const { endpointId } = req.params;
+    const limit = Math.min(req.body?.limit ?? 25, 25);
+
+    const endpoint = await Endpoint.findOne({
+      _id: endpointId,
+      ownerId: req.user.id,
+    })
+      .select('_id destinationUrl retentionDays')
+      .exec();
+
+    if (!endpoint) {
+      return next(createError.notFound('Endpoint not found'));
+    }
+
+    const rawTargetUrl = req.body?.targetUrl || endpoint.destinationUrl;
+    if (!rawTargetUrl) {
+      return next(
+        createError.badRequest(
+          'A targetUrl is required (or configure destinationUrl on the endpoint)'
+        )
+      );
+    }
+
+    const targetUrl = await validateReplayUrl(rawTargetUrl, {
+      allowLocalTargets: env.ALLOW_LOCAL_REPLAY_TARGETS,
+    });
+
+    const failedDeliveries = await Delivery.find({
+      endpointId,
+      ownerId: req.user.id,
+      status: 'failed',
+    })
+      .sort({ createdAt: -1 })
+      .limit(limit * 2)
+      .exec();
+
+    // Deduplicate by eventId so the same event is not replayed twice in one batch
+    const uniqueEventIds = [];
+    const seen = new Set();
+    for (const item of failedDeliveries) {
+      const evId = String(item.eventId);
+      if (seen.has(evId)) continue;
+      seen.add(evId);
+      uniqueEventIds.push(evId);
+      if (uniqueEventIds.length >= limit) break;
+    }
+
+    const now = new Date();
+    const retentionDays = endpoint.retentionDays ?? 30;
+    const expiresAt = new Date(
+      now.getTime() + retentionDays * 24 * 60 * 60 * 1000
+    );
+
+    const queued = [];
+    for (const evId of uniqueEventIds) {
+      const event = await WebhookEvent.findOne({
+        _id: evId,
+        endpointId,
+        ownerId: req.user.id,
+      })
+        .select('_id')
+        .exec();
+      if (!event) continue;
+
+      const idempotencyKey = `batch-replay-${evId}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+      const delivery = await Delivery.create({
+        eventId: event._id ?? event.id,
+        endpointId: endpoint._id ?? endpoint.id,
+        ownerId: req.user.id,
+        targetUrl,
+        idempotencyKey,
+        status: 'queued',
+        attemptCount: 0,
+        maxAttempts: 3,
+        attempts: [],
+        expiresAt,
+      });
+
+      const deliveryId = String(delivery.id ?? delivery._id);
+      const bullJobId = await enqueueDelivery({
+        deliveryId,
+        eventId: String(event._id ?? event.id),
+        endpointId: String(endpoint._id ?? endpoint.id),
+        targetUrl,
+      });
+
+      if (bullJobId) {
+        await Delivery.findByIdAndUpdate(deliveryId, {
+          $set: { bullJobId },
+        }).exec();
+      }
+
+      await EventTimeline.create({
+        eventId: event._id ?? event.id,
+        endpointId: endpoint._id ?? endpoint.id,
+        type: 'replay_queued',
+        message: `Batch replay queued to ${targetUrl}`,
+        metadata: { deliveryId, targetUrl, idempotencyKey, batch: true },
+        occurredAt: now,
+        expiresAt,
+      });
+
+      queued.push({
+        deliveryId,
+        eventId: String(event._id ?? event.id),
+        targetUrl,
+        status: 'queued',
+        idempotencyKey,
+      });
+    }
+
+    return res.status(202).json({
+      success: true,
+      data: {
+        queuedCount: queued.length,
+        deliveries: queued,
+      },
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
   // ================= GET DELIVERY DETAIL =================
 export const getDelivery = async (req, res, next) => {
     try {

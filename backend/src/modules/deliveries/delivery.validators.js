@@ -26,6 +26,19 @@ export const replayEventSchema = {
     .optional(),
 };
 
+export const replayFailedSchema = {
+  params: z.object({
+    endpointId: z.string().regex(objectIdRegex, 'Invalid endpoint identifier'),
+  }),
+  body: z
+    .object({
+      limit: z.coerce.number().int().min(1).max(25).default(25),
+      targetUrl: z.string().trim().url('targetUrl must be a valid URL').optional(),
+    })
+    .strict()
+    .optional(),
+};
+
 export const listEndpointDeliveriesSchema = {
   params: z.object({
     endpointId: z.string().regex(objectIdRegex, 'Invalid endpoint identifier'),

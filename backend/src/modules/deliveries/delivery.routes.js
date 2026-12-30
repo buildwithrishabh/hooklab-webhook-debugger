@@ -6,9 +6,11 @@ import {
   eventDeliveriesParamsSchema,
   listEndpointDeliveriesSchema,
   replayEventSchema,
+  replayFailedSchema,
 } from './delivery.validators.js';
 import {
   replayEvent,
+  replayFailedDeliveries,
   listEventDeliveries,
   listEndpointDeliveries,
   getDelivery,
@@ -25,6 +27,11 @@ eventDeliveriesRouter.get(
 
 export const endpointDeliveriesRouter = Router();
 endpointDeliveriesRouter.use(authenticate);
+endpointDeliveriesRouter.post(
+  '/:endpointId/replays/failed',
+  validate(replayFailedSchema),
+  replayFailedDeliveries
+);
 endpointDeliveriesRouter.get(
   '/:endpointId/deliveries',
   validate(listEndpointDeliveriesSchema),

@@ -8,6 +8,16 @@ export const eventIdParamsSchema = {
   }),
 };
 
+export const compareEventsSchema = {
+  params: z.object({
+    endpointId: z.string().regex(objectIdRegex, 'Invalid endpoint identifier'),
+  }),
+  query: z.object({
+    leftId: z.string().regex(objectIdRegex, 'Invalid leftId event identifier'),
+    rightId: z.string().regex(objectIdRegex, 'Invalid rightId event identifier'),
+  }),
+};
+
 export const listEventsSchema = {
   params: z.object({
     endpointId: z.string().regex(objectIdRegex, 'Invalid endpoint identifier'),

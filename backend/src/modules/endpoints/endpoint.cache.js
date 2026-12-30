@@ -37,6 +37,7 @@ export const endpointCache = {
               enabled: Boolean(endpointDoc.signatureConfig.enabled),
               headerName: endpointDoc.signatureConfig.headerName,
               algorithm: endpointDoc.signatureConfig.algorithm,
+              secretEncrypted: endpointDoc.signatureConfig.secretEncrypted ?? null,
             }
           : { enabled: false },
         validationRules: endpointDoc.validationRules ?? [],

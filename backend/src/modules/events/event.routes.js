@@ -1,11 +1,25 @@
 import { Router } from 'express';
 import { authenticate } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
-import { eventIdParamsSchema, listEventsSchema } from './event.validators.js';
-import { listEvents, getEvent, getEventTimeline } from './event.controller.js';
+import {
+  compareEventsSchema,
+  eventIdParamsSchema,
+  listEventsSchema,
+} from './event.validators.js';
+import {
+  compareEndpointEvents,
+  listEvents,
+  getEvent,
+  getEventTimeline,
+} from './event.controller.js';
 
 export const endpointEventsRouter = Router();
 endpointEventsRouter.use(authenticate);
+endpointEventsRouter.get(
+  '/:endpointId/events/compare',
+  validate(compareEventsSchema),
+  compareEndpointEvents
+);
 endpointEventsRouter.get('/:endpointId/events', validate(listEventsSchema), listEvents);
 
 export const eventsRouter = Router();
