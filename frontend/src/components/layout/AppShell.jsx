@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
+  Keyboard,
   LayoutGrid,
   LogOut,
   Menu,
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { HealthPill } from '../ui/HealthPill.jsx';
+import { KeyboardShortcutsModal } from '../ui/KeyboardShortcutsModal.jsx';
 
 function HookLabMark() {
   return (
@@ -23,6 +25,20 @@ export function AppShell({ children, topbarRight, breadcrumbs }) {
   const { user, isAdmin, logout } = useAuth();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+
+  useEffect(() => {
+    function onKeyDown(e) {
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === '?' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        setShortcutsOpen((prev) => !prev);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   async function handleLogout() {
     await logout();
@@ -30,9 +46,9 @@ export function AppShell({ children, topbarRight, breadcrumbs }) {
   }
 
   const navLinkClass = ({ isActive }) =>
-    `flex items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium transition-colors ${
+    `relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium transition-colors ${
       isActive
-        ? 'bg-[#161e2c] text-white border border-[#2b374d]'
+        ? 'bg-[#161e2c] text-white border border-[#2b374d] before:content-[""] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-0.5 before:rounded-full before:bg-emerald-400'
         : 'text-slate-400 hover:bg-[#111722] hover:text-slate-200 border border-transparent'
     }`;
 
@@ -86,6 +102,20 @@ export function AppShell({ children, topbarRight, breadcrumbs }) {
 
       {/* Footer: Health & User */}
       <div className="border-t border-[#1e2736] p-2.5 space-y-2.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => {
+            setMobileOpen(false);
+            setShortcutsOpen(true);
+          }}
+          className="w-full flex items-center justify-between gap-2 rounded-lg border border-[#1e2736] bg-[#0a0d14] hover:border-[#2b374d] hover:text-slate-200 px-2.5 py-1.5 text-[11px] font-mono text-slate-400 transition-colors"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <Keyboard className="w-3.5 h-3.5" />
+            Shortcuts
+          </span>
+          <kbd className="kbd">?</kbd>
+        </button>
         <HealthPill />
         <div className="flex items-center justify-between gap-2 rounded-lg border border-[#1e2736] bg-[#111722] px-2.5 py-2">
           <div className="min-w-0">
@@ -108,6 +138,12 @@ export function AppShell({ children, topbarRight, breadcrumbs }) {
 
   return (
     <div className="min-h-screen flex bg-[#090c12] text-[#e6ecf5]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-emerald-500 focus:px-3 focus:py-1.5 focus:text-xs focus:font-semibold focus:text-[#07110b]"
+      >
+        Skip to main content
+      </a>
       {/* Desktop sidebar */}
       <aside className="hidden lg:flex lg:w-58 lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 border-r border-[#1e2736] bg-[#0b0f16] z-30">
         {sidebarContent}
@@ -147,8 +183,10 @@ export function AppShell({ children, topbarRight, breadcrumbs }) {
           <div className="flex items-center gap-2 shrink-0">{topbarRight}</div>
         </header>
 
-        <main className="flex-1 min-w-0">{children}</main>
+        <main id="main-content" className="flex-1 min-w-0">{children}</main>
       </div>
+
+      <KeyboardShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </div>
   );
 }

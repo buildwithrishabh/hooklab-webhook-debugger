@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Activity,
   ChevronLeft,
@@ -38,6 +38,7 @@ import { Button } from '../components/ui/Button.jsx';
 import { CopyButton } from '../components/ui/CopyButton.jsx';
 import { EmptyState } from '../components/ui/EmptyState.jsx';
 import { Spinner } from '../components/ui/Spinner.jsx';
+import { EventStreamSkeleton } from '../components/ui/Skeleton.jsx';
 import { Modal } from '../components/ui/Modal.jsx';
 import { EndpointModal } from '../components/endpoints/EndpointModal.jsx';
 import { SecretOnceBanner } from '../components/endpoints/SecretOnceBanner.jsx';
@@ -52,6 +53,7 @@ const DELIVERY_STATUSES = ['', 'queued', 'delivering', 'retrying', 'succeeded', 
 
 export function EndpointDetailPage() {
   const { endpointId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const toast = useToast();
   const searchInputRef = useRef(null);
@@ -60,10 +62,31 @@ export function EndpointDetailPage() {
   const detailAbortRef = useRef(null);
   const latestDetailIdRef = useRef(null);
 
+  const initialTab = searchParams.get('tab');
+  const validTab =
+    initialTab === 'deliveries' || initialTab === 'settings' ? initialTab : 'events';
+
   const [endpoint, setEndpoint] = useState(null);
   const [loadingEndpoint, setLoadingEndpoint] = useState(true);
-  const [activeTab, setActiveTab] = useState('events'); // events | deliveries | settings
+  const [activeTab, setActiveTabState] = useState(validTab); // events | deliveries | settings
   const [socketState, setSocketState] = useState('connecting');
+  const [recentEventIds, setRecentEventIds] = useState(() => new Set());
+
+  const setActiveTab = useCallback(
+    (tab) => {
+      setActiveTabState(tab);
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (tab === 'events') next.delete('tab');
+          else next.set('tab', tab);
+          return next;
+        },
+        { replace: true }
+      );
+    },
+    [setSearchParams]
+  );
 
   // Events state
   const [events, setEvents] = useState([]);
@@ -224,6 +247,14 @@ export function EndpointDetailPage() {
       latestDetailIdRef.current = evId;
 
       setSelectedEventId(evId);
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set('event', evId);
+          return next;
+        },
+        { replace: true }
+      );
       setLoadingDetail(true);
       try {
         const [evRes, tlRes, delRes] = await Promise.all([
@@ -244,8 +275,17 @@ export function EndpointDetailPage() {
         }
       }
     },
-    [toast]
+    [toast, setSearchParams]
   );
+
+  // Restore deep-linked ?event=<id> once on mount
+  useEffect(() => {
+    const deepEventId = searchParams.get('event');
+    if (deepEventId && !selectedEventId) {
+      openEventDetail(deepEventId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [endpointId]);
 
   useEffect(() => {
     return () => detailAbortRef.current?.abort();
@@ -285,6 +325,19 @@ export function EndpointDetailPage() {
         if (prev.some((e) => e.id === summary.id)) return prev;
         return [summary, ...prev].slice(0, 50);
       });
+      setRecentEventIds((prev) => {
+        const next = new Set(prev);
+        next.add(summary.id);
+        return next;
+      });
+      setTimeout(() => {
+        setRecentEventIds((prev) => {
+          if (!prev.has(summary.id)) return prev;
+          const next = new Set(prev);
+          next.delete(summary.id);
+          return next;
+        });
+      }, 1500);
       setEventsMeta((prev) => ({ ...prev, total: (prev.total || 0) + 1 }));
     };
 
@@ -608,6 +661,25 @@ export function EndpointDetailPage() {
                 ))}
               </select>
 
+              {(filters.search || filters.method || filters.signatureStatus || filters.validationStatus) && (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() =>
+                    setFilters({
+                      page: 1,
+                      method: '',
+                      signatureStatus: '',
+                      validationStatus: '',
+                      search: '',
+                    })
+                  }
+                >
+                  <X className="w-3 h-3" />
+                  Clear filters
+                </Button>
+              )}
+
               {compareIds.length > 0 && (
                 <div className="flex items-center gap-1.5 ml-auto">
                   <Button
@@ -641,7 +713,7 @@ export function EndpointDetailPage() {
                 </div>
 
                 {loadingEvents ? (
-                  <Spinner label="Loading events…" />
+                  <EventStreamSkeleton count={7} />
                 ) : events.length === 0 ? (
                   <div className="p-6">
                     <EmptyState
@@ -662,11 +734,14 @@ export function EndpointDetailPage() {
                     {events.map((ev) => {
                       const isSelected = selectedEventId === ev.id;
                       const isCompare = compareIds.includes(ev.id);
+                      const isFresh = recentEventIds.has(ev.id);
                       return (
                         <div
                           key={ev.id}
                           onClick={() => openEventDetail(ev.id)}
                           className={`group flex items-start gap-2.5 px-3 py-2.5 cursor-pointer transition-colors ${
+                            isFresh ? 'animate-row-enter ' : ''
+                          }${
                             isSelected
                               ? 'bg-emerald-500/[0.08] border-l-2 border-l-emerald-400'
                               : 'hover:bg-[#131a26] border-l-2 border-l-transparent'

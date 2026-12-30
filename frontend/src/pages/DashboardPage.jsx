@@ -17,7 +17,7 @@ import { AppShell } from '../components/layout/AppShell.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { CopyButton } from '../components/ui/CopyButton.jsx';
 import { EmptyState } from '../components/ui/EmptyState.jsx';
-import { Spinner } from '../components/ui/Spinner.jsx';
+import { EndpointListSkeleton } from '../components/ui/Skeleton.jsx';
 import { EndpointModal } from '../components/endpoints/EndpointModal.jsx';
 import { SecretOnceBanner } from '../components/endpoints/SecretOnceBanner.jsx';
 
@@ -148,21 +148,21 @@ export function DashboardPage() {
 
         {/* KPI Strip */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="rounded-lg border border-[#1e2736] bg-[#0d1118] px-4 py-3">
+          <div className="card-surface rounded-lg px-4 py-3">
             <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
               <span>Endpoints</span>
               <Webhook className="w-3.5 h-3.5 text-slate-500" />
             </div>
             <p className="mt-1.5 font-mono text-xl font-semibold text-white tabular-nums">{stats.total}</p>
           </div>
-          <div className="rounded-lg border border-[#1e2736] bg-[#0d1118] px-4 py-3">
+          <div className="card-surface rounded-lg px-4 py-3">
             <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
               <span>Active</span>
               <span className="w-2 h-2 rounded-full bg-emerald-400" />
             </div>
             <p className="mt-1.5 font-mono text-xl font-semibold text-emerald-300 tabular-nums">{stats.activeCount}</p>
           </div>
-          <div className="rounded-lg border border-[#1e2736] bg-[#0d1118] px-4 py-3">
+          <div className="card-surface rounded-lg px-4 py-3">
             <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
               <span>Captured events</span>
               <Activity className="w-3.5 h-3.5 text-slate-500" />
@@ -171,7 +171,7 @@ export function DashboardPage() {
               {stats.totalEvents.toLocaleString()}
             </p>
           </div>
-          <div className="rounded-lg border border-[#1e2736] bg-[#0d1118] px-4 py-3">
+          <div className="card-surface rounded-lg px-4 py-3">
             <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
               <span>HMAC protected</span>
               <ShieldCheck className="w-3.5 h-3.5 text-slate-500" />
@@ -182,7 +182,7 @@ export function DashboardPage() {
 
         {/* Endpoint list */}
         {loading ? (
-          <Spinner label="Loading endpoints…" />
+          <EndpointListSkeleton count={3} />
         ) : filtered.length === 0 ? (
           <EmptyState
             icon={Webhook}
@@ -213,7 +213,7 @@ export function DashboardPage() {
                 <div
                   key={ep.id}
                   onClick={() => navigate(`/endpoints/${ep.id}`)}
-                  className="group rounded-xl border border-[#1e2736] bg-[#0d1118] hover:border-[#2b374d] hover:bg-[#101620] transition-colors p-4 cursor-pointer"
+                  className="group card-surface rounded-xl hover:border-[#2b374d] hover:bg-[#101620] transition-all duration-150 p-4 cursor-pointer"
                 >
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <div className="min-w-0 space-y-1.5">

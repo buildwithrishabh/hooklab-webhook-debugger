@@ -6,6 +6,16 @@ let socketInstance = null;
 function resolveWsUrl() {
   const configured = import.meta.env.VITE_WS_URL;
   if (configured) return configured;
+
+  const apiBase = import.meta.env.VITE_API_BASE_URL;
+  if (apiBase && /^https?:\/\//i.test(apiBase)) {
+    try {
+      return `${new URL(apiBase).origin}/ws`;
+    } catch {
+      // fall through
+    }
+  }
+
   if (typeof window !== 'undefined') {
     return `${window.location.origin}/ws`;
   }

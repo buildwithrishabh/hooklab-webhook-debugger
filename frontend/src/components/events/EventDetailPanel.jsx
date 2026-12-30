@@ -15,7 +15,7 @@ import {
 import { Button } from '../ui/Button.jsx';
 import { CopyButton } from '../ui/CopyButton.jsx';
 import { JsonViewer } from '../ui/JsonViewer.jsx';
-import { Spinner } from '../ui/Spinner.jsx';
+import { EventDetailSkeleton } from '../ui/Skeleton.jsx';
 import {
   formatBytes,
   formatDateTime,
@@ -72,11 +72,7 @@ export function EventDetailPanel({
   const [activeTab, setActiveTab] = useState('body');
 
   if (loading) {
-    return (
-      <div className="h-full flex items-center justify-center rounded-xl border border-[#1e2736] bg-[#0d1118] p-8">
-        <Spinner label="Loading event details…" />
-      </div>
-    );
+    return <EventDetailSkeleton />;
   }
 
   if (!event) {
@@ -93,7 +89,7 @@ export function EventDetailPanel({
   const validationErrors = event.validationErrors || [];
 
   return (
-    <div className="flex flex-col rounded-xl border border-[#1e2736] bg-[#0d1118] overflow-hidden">
+    <div className="card-surface flex flex-col rounded-xl overflow-hidden">
       {/* Header */}
       <div className="border-b border-[#1e2736] bg-[#0f141e] px-4 py-3 space-y-3">
         <div className="flex items-start justify-between gap-3">
