@@ -7,11 +7,15 @@ import { generateEndpointSlug } from '../../lib/slug.js';
 import { createError } from '../../lib/errors.js';
 import { Endpoint } from './endpoint.model.js';
 
+// Ye function DB wale endpoint data ko clean karke frontend/API ko bhejta hai.
+// Sensitive cheezein (jaise encrypted secret) bahar nahi bhejta.
 function serializeEndpoint(endpoint, publicBaseUrl) {
+  // End se extra "/" hata raha hai taaki URL mein "//hooks" na bane
   const baseUrl = publicBaseUrl.replace(/\/$/, '');
   const sig = endpoint.signatureConfig || {};
 
   return {
+    // Agar `id` mile to wo, warna MongoDB ka `_id` string banake bhej do
     id: String(endpoint.id ?? endpoint._id),
     name: endpoint.name,
     description: endpoint.description ?? '',
@@ -23,6 +27,7 @@ function serializeEndpoint(endpoint, publicBaseUrl) {
       enabled: Boolean(sig.enabled),
       headerName: sig.headerName ?? 'x-webhook-signature',
       algorithm: sig.algorithm ?? 'sha256',
+      // Asli secret kabhi return nahi karte, sirf chhota hint dikhate hain
       secretHint: sig.secretHint,
     },
     validationRules: endpoint.validationRules ?? [],
@@ -34,6 +39,8 @@ function serializeEndpoint(endpoint, publicBaseUrl) {
   };
 }
 
+// Ye factory function saare endpoint controllers banata hai.
+// Bahar se `env`, `endpointCache`, aur `queues` pass karte hain taaki code reuse/test karna easy ho.
 export function createEndpointController({ env, endpointCache, queues }) {
   // ================= CREATE ENDPOINT =================
   const createEndpoint = async (req, res, next) => {
@@ -47,7 +54,11 @@ export function createEndpointController({ env, endpointCache, queues }) {
         retentionDays = 30,
       } = req.body;
 
+      // Webhook URL ke liye unique slug bana rahe hain
       const slug = generateEndpointSlug();
+
+      // Naya secret banao -> DB mein sirf encrypted version aur chhota hint save karo.
+      // Asli `rawSecret` DB mein save nahi hota.
       const rawSecret = generateSigningSecret();
       const secretEncrypted = encryptSecret(rawSecret, env.SECRET_ENCRYPTION_KEY);
       const secretHint = getSecretHint(rawSecret);
@@ -61,11 +72,12 @@ export function createEndpointController({ env, endpointCache, queues }) {
         destinationUrl,
         signatureConfig: {
           enabled: Boolean(signatureConfig.enabled),
+          // Header name ko lowercase kar rahe hain taaki match karne mein problem na ho
           headerName: (
             signatureConfig.headerName || 'x-webhook-signature'
           ).toLowerCase(),
           algorithm: 'sha256',
-          secretEncrypted,
+          secretEncrypted, 
           secretHint,
         },
         validationRules,
@@ -78,6 +90,7 @@ export function createEndpointController({ env, endpointCache, queues }) {
         success: true,
         data: {
           endpoint: serializeEndpoint(endpoint, env.PUBLIC_BASE_URL),
+          // Asli secret sirf isi ek baar dikhaya jaata hai, baad mein wapas nahi milega
           secretOnce: rawSecret,
         },
       });
@@ -89,9 +102,11 @@ export function createEndpointController({ env, endpointCache, queues }) {
   // ================= LIST ENDPOINTS =================
   const listEndpoints = async (req, res, next) => {
     try {
+      // Sirf current user (`req.user.id`) ke endpoints lao.
+      // `.select('-...')` se encrypted secret DB query se hi hata dete hain.
       const endpoints = await Endpoint.find({ ownerId: req.user.id })
         .select('-signatureConfig.secretEncrypted')
-        .sort({ createdAt: -1 })
+        .sort({ createdAt: -1 }) // Latest wala sabse upar
         .exec();
 
       return res.status(200).json({
@@ -106,6 +121,7 @@ export function createEndpointController({ env, endpointCache, queues }) {
   // ================= GET ENDPOINT =================
   const getEndpoint = async (req, res, next) => {
     try {
+      // `_id` ke saath `ownerId` bhi check karte hain taaki koi dusre ka endpoint na dekh sake
       const endpoint = await Endpoint.findOne({
         _id: req.params.endpointId,
         ownerId: req.user.id,
@@ -131,6 +147,7 @@ export function createEndpointController({ env, endpointCache, queues }) {
   // ================= UPDATE ENDPOINT =================
   const updateEndpoint = async (req, res, next) => {
     try {
+      // Sirf wahi fields `update` mein daal rahe hain jo user bhej sakta hai (extra/galat fields ignore honge)
       const update = {};
       const {
         name,
@@ -149,6 +166,7 @@ export function createEndpointController({ env, endpointCache, queues }) {
       if (validationRules !== undefined) update.validationRules = validationRules;
       if (retentionDays !== undefined) update.retentionDays = retentionDays;
 
+      // Dot notation use kar rahe hain taaki `secretEncrypted` aur `secretHint` delete/overwrite na hon
       if (signatureConfig) {
         if (signatureConfig.enabled !== undefined) {
           update['signatureConfig.enabled'] = signatureConfig.enabled;
@@ -162,6 +180,7 @@ export function createEndpointController({ env, endpointCache, queues }) {
       const updated = await Endpoint.findOneAndUpdate(
         { _id: req.params.endpointId, ownerId: req.user.id },
         { $set: update },
+        // `new: true` = update ke baad wala data wapas do; `runValidators: true` = schema checks chalao
         { new: true, runValidators: true }
       )
         .select('-signatureConfig.secretEncrypted')
@@ -171,6 +190,7 @@ export function createEndpointController({ env, endpointCache, queues }) {
         return next(createError.notFound('Endpoint not found'));
       }
 
+      // Purana cache clear kar do taaki aane wale webhooks ko naya config mile
       await endpointCache.invalidateBySlug(updated.slug);
 
       return res.status(200).json({
@@ -187,10 +207,12 @@ export function createEndpointController({ env, endpointCache, queues }) {
   // ================= TOGGLE ENDPOINT =================
   const toggleEndpoint = async (req, res, next) => {
     try {
+      // Endpoint ko sirf ON ya OFF karne ke liye simple handler
       const updated = await Endpoint.findOneAndUpdate(
         { _id: req.params.endpointId, ownerId: req.user.id },
         { $set: { isEnabled: req.body.isEnabled } },
         { new: true, runValidators: true }
+        // runValidator - > mean update karte wakt bhi schema validations check karo 
       )
         .select('-signatureConfig.secretEncrypted')
         .exec();
@@ -199,6 +221,7 @@ export function createEndpointController({ env, endpointCache, queues }) {
         return next(createError.notFound('Endpoint not found'));
       }
 
+      // Cache clear karo taaki ON/OFF turant apply ho jaye
       await endpointCache.invalidateBySlug(updated.slug);
 
       return res.status(200).json({
@@ -215,6 +238,7 @@ export function createEndpointController({ env, endpointCache, queues }) {
   // ================= ROTATE SECRET =================
   const rotateSecret = async (req, res, next) => {
     try {
+      // Purane secret ki jagah naya secret banao aur encrypt karke save karo
       const rawSecret = generateSigningSecret();
       const secretEncrypted = encryptSecret(rawSecret, env.SECRET_ENCRYPTION_KEY);
       const secretHint = getSecretHint(rawSecret);
@@ -236,12 +260,14 @@ export function createEndpointController({ env, endpointCache, queues }) {
         return next(createError.notFound('Endpoint not found'));
       }
 
+      // Cache clear karo taaki purana secret turant invalid ho jaye
       await endpointCache.invalidateBySlug(updated.slug);
 
       return res.status(200).json({
         success: true,
         data: {
           endpoint: serializeEndpoint(updated, env.PUBLIC_BASE_URL),
+          // Naya secret bhi sirf isi ek baar milega
           secretOnce: rawSecret,
         },
       });
@@ -262,6 +288,7 @@ export function createEndpointController({ env, endpointCache, queues }) {
         return next(createError.notFound('Endpoint not found'));
       }
 
+      // Cache se hata do taaki delete ke baad webhook requests accept na hon
       await endpointCache.invalidateBySlug(deleted.slug);
 
       // Enqueue async cleanup of events, deliveries, and timelines
@@ -272,7 +299,7 @@ export function createEndpointController({ env, endpointCache, queues }) {
             ownerId: String(req.user.id),
           });
         } catch {
-          // Fail-soft: endpoint is already deleted; TTL indexes still expire data
+          // Agar queue fail bhi ho jaye to koi baat nahi, TTL indexes purana data apne aap delete kar denge
         }
       }
 

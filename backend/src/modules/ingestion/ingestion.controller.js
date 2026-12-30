@@ -47,7 +47,7 @@ export function createIngestionController({ endpointCache, realtime }) {
         return next(createError.gone('Webhook endpoint is disabled'));
       }
 
-      const contentType = req.headers['content-type'] || null;
+      const contentType = req.headers['content-type'] || null; // content-type - Request kis format mein aayi hai, woh check kar rahe hain. Example: application/json
       const rawBody = req.rawBody ?? '';
       const bodySizeBytes = req.bodySizeBytes ?? Buffer.byteLength(rawBody, 'utf8');
       const parsedBody = tryParseJson(rawBody, contentType);

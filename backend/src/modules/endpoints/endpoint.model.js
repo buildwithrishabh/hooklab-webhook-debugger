@@ -73,7 +73,7 @@ const endpointSchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: null,
-    }, // Default target URL for replays
+    }, // Default target URL for replays where to want to send payload 
     signatureConfig: {
       type: signatureConfigSchema,
       required: true,

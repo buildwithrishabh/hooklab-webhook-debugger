@@ -39,10 +39,10 @@ export function createRawBodyCapture(maxBytes) {
 
     req.on('end', () => {
       if (aborted) return;
-      const buffer = Buffer.concat(chunks);
-      req.rawBodyBuffer = buffer;
-      req.rawBody = buffer.toString('utf8');
-      req.bodySizeBytes = buffer.length;
+      const buffer = Buffer.concat(chunks); // saare received chunks ko combine karke buffer banaaya gaya hai ismein
+      req.rawBodyBuffer = buffer;    // Original binary data
+      req.rawBody = buffer.toString('utf8'); // Binary data ko UTF-8 encoding se readable string mein convert karke store kiya.
+      req.bodySizeBytes = buffer.length;  // 	Actual body size in bytes
       return next();
     });
 
