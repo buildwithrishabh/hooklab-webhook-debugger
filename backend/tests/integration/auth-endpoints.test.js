@@ -137,36 +137,40 @@ vi.mock('../../src/modules/endpoints/endpoint.model.js', () => ({
   },
 }));
 
-import { createApp } from '../../src/app.js';
+const invalidatedSlugs = vi.hoisted(() => []);
 
-const testEnv = {
-  NODE_ENV: 'test',
-  CORS_ORIGIN: ['http://localhost:5173'],
-  STANDARD_BODY_LIMIT: '100kb',
-  JWT_ACCESS_SECRET: 'test-jwt-secret-that-is-at-least-32-chars-long',
-  JWT_ACCESS_EXPIRES_IN: '15m',
-  REFRESH_TOKEN_TTL_DAYS: 7,
-  PUBLIC_BASE_URL: 'https://api.hooklab.test',
-  SECRET_ENCRYPTION_KEY: 'a1b2c3d4e5f60718'.repeat(4),
-};
+vi.mock('../../src/config/env.js', () => ({
+  getEnv: () => ({
+    NODE_ENV: 'test',
+    CORS_ORIGIN: ['http://localhost:5173'],
+    STANDARD_BODY_LIMIT: '100kb',
+    MAX_WEBHOOK_BODY_BYTES: 1024,
+    JWT_ACCESS_SECRET: 'test-jwt-secret-that-is-at-least-32-chars-long',
+    JWT_ACCESS_EXPIRES_IN: '15m',
+    REFRESH_TOKEN_TTL_DAYS: 7,
+    PUBLIC_BASE_URL: 'https://api.hooklab.test',
+    SECRET_ENCRYPTION_KEY: 'a1b2c3d4e5f60718'.repeat(4),
+  }),
+}));
 
-function createTestHarness() {
-  const invalidatedSlugs = [];
-
-  const endpointCache = {
+vi.mock('../../src/modules/endpoints/endpoint.cache.js', () => ({
+  endpointCache: {
+    getBySlug: async () => null,
+    setBySlug: async () => {},
     invalidateBySlug: async (slug) => {
       invalidatedSlugs.push(slug);
     },
-  };
+  },
+}));
 
-  const app = createApp({
-    env: testEnv,
-    logger: null,
-    checkMongo: async () => ({ status: 'up' }),
-    checkRedis: async () => ({ status: 'up' }),
-    endpointCache,
-  });
+vi.mock('../../src/queues/queues.js', () => ({
+  enqueueDelivery: async () => 'delivery-noop',
+  enqueueCleanup: async () => 'cleanup-noop',
+}));
 
+import { app } from '../../src/app.js';
+
+function createTestHarness() {
   return {
     app,
     users: stores.users,
@@ -180,6 +184,7 @@ beforeEach(() => {
   stores.users.clear();
   stores.refreshTokens.clear();
   stores.endpoints.clear();
+  invalidatedSlugs.length = 0;
 });
 
 function extractRefreshCookie(res) {

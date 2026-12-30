@@ -49,9 +49,8 @@ function serializeTimelineEntry(entry) {
   };
 }
 
-export function createEventController() {
-  // ================= LIST ENDPOINT EVENTS =================
-  const listEvents = async (req, res, next) => {
+// ================= LIST ENDPOINT EVENTS =================
+export const listEvents = async (req, res, next) => {
     try {
       const { endpointId } = req.params;
       const {
@@ -123,7 +122,7 @@ export function createEventController() {
   };
 
   // ================= GET EVENT DETAIL =================
-  const getEvent = async (req, res, next) => {
+export const getEvent = async (req, res, next) => {
     try {
       const { eventId } = req.params;
       const now = new Date();
@@ -168,7 +167,7 @@ export function createEventController() {
   };
 
   // ================= GET EVENT TIMELINE =================
-  const getEventTimeline = async (req, res, next) => {
+export const getEventTimeline = async (req, res, next) => {
     try {
       const { eventId } = req.params;
 
@@ -195,10 +194,3 @@ export function createEventController() {
       return next(error);
     }
   };
-
-  return {
-    listEvents,
-    getEvent,
-    getEventTimeline,
-  };
-}

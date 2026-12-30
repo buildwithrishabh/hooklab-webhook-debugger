@@ -1,4 +1,6 @@
 import { createError } from '../../lib/errors.js';
+import { endpointCache } from '../endpoints/endpoint.cache.js';
+import { emitWebhookReceived } from '../realtime/socket.js';
 import { Endpoint } from '../endpoints/endpoint.model.js';
 import { WebhookEvent } from '../events/webhookEvent.model.js';
 import { EventTimeline } from '../events/eventTimeline.model.js';
@@ -20,16 +22,15 @@ function tryParseJson(rawBody, contentType) {
   }
 }
 
-export function createIngestionController({ endpointCache, realtime }) {
-  // ================= INGEST WEBHOOK =================
-  const ingest = async (req, res, next) => {
+// ================= INGEST WEBHOOK =================
+export const ingest = async (req, res, next) => {
     const startTime = Date.now();
 
     try {
       const { slug } = req.params;
 
       // Redis read-through lookup with MongoDB fallback
-      let endpoint = await endpointCache?.getBySlug(slug);
+      let endpoint = await endpointCache.getBySlug(slug);
       if (!endpoint) {
         const dbEndpoint = await Endpoint.findOne({ slug })
           .select('-signatureConfig.secretEncrypted')
@@ -40,7 +41,7 @@ export function createIngestionController({ endpointCache, realtime }) {
         }
 
         endpoint = dbEndpoint;
-        await endpointCache?.setBySlug(slug, dbEndpoint);
+        await endpointCache.setBySlug(slug, dbEndpoint);
       }
 
       if (!endpoint.isEnabled) {
@@ -106,7 +107,7 @@ export function createIngestionController({ endpointCache, realtime }) {
         }),
       ]);
 
-      realtime?.emitWebhookReceived(String(endpointId), {
+      emitWebhookReceived(String(endpointId), {
         id: eventId,
         endpointId: String(endpointId),
         method: event.method,
@@ -125,6 +126,3 @@ export function createIngestionController({ endpointCache, realtime }) {
       return next(error);
     }
   };
-
-  return { ingest };
-}

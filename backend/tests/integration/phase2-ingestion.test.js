@@ -211,10 +211,7 @@ vi.mock('../../src/modules/events/eventTimeline.model.js', () => ({
   },
 }));
 
-import { createApp } from '../../src/app.js';
-import { createRealtimeServer } from '../../src/modules/realtime/socket.js';
-
-const testEnv = {
+const testEnv = vi.hoisted(() => ({
   NODE_ENV: 'test',
   CORS_ORIGIN: ['http://localhost:5173'],
   STANDARD_BODY_LIMIT: '100kb',
@@ -224,13 +221,16 @@ const testEnv = {
   REFRESH_TOKEN_TTL_DAYS: 7,
   PUBLIC_BASE_URL: 'https://api.hooklab.test',
   SECRET_ENCRYPTION_KEY: 'a1b2c3d4e5f60718'.repeat(4),
-};
+}));
 
-function createTestHarness() {
-  const slugCache = new Map();
-  let realtime = null;
+const slugCache = vi.hoisted(() => new Map());
 
-  const endpointCache = {
+vi.mock('../../src/config/env.js', () => ({
+  getEnv: () => testEnv,
+}));
+
+vi.mock('../../src/modules/endpoints/endpoint.cache.js', () => ({
+  endpointCache: {
     getBySlug: async (slug) => slugCache.get(slug) ?? null,
     setBySlug: async (slug, doc) => {
       slugCache.set(slug, { ...doc });
@@ -238,24 +238,24 @@ function createTestHarness() {
     invalidateBySlug: async (slug) => {
       slugCache.delete(slug);
     },
-  };
+  },
+}));
 
-  const realtimeProxy = {
-    emitWebhookReceived: (endpointId, summary) =>
-      realtime?.emitWebhookReceived(endpointId, summary),
-  };
+vi.mock('../../src/queues/queues.js', () => ({
+  enqueueDelivery: async () => 'delivery-noop',
+  enqueueCleanup: async () => 'cleanup-noop',
+}));
 
-  const app = createApp({
-    env: testEnv,
-    logger: null,
-    checkMongo: async () => ({ status: 'up' }),
-    checkRedis: async () => ({ status: 'up' }),
-    endpointCache,
-    realtime: realtimeProxy,
-  });
+import { app } from '../../src/app.js';
+import {
+  closeRealtimeServer,
+  initRealtimeServer,
+} from '../../src/modules/realtime/socket.js';
 
+function createTestHarness() {
   const server = http.createServer(app);
-  realtime = createRealtimeServer({ httpServer: server, env: testEnv, logger: null });
+  initRealtimeServer(server);
+  const realtime = { close: () => closeRealtimeServer() };
 
   return { app, server, realtime, slugCache };
 }
@@ -286,6 +286,7 @@ beforeEach(() => {
   stores.endpoints.clear();
   stores.events.clear();
   stores.timelines.length = 0;
+  slugCache.clear();
 });
 
 describe('Phase 2 — Webhook ingestion, history & timeline', () => {

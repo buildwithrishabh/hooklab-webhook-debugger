@@ -241,14 +241,7 @@ vi.mock('../../src/modules/deliveries/delivery.model.js', () => ({
   },
 }));
 
-import { createApp } from '../../src/app.js';
-import {
-  processCleanupJob,
-  processDeliveryJob,
-} from '../../src/modules/deliveries/delivery.processor.js';
-import { validateReplayUrl } from '../../src/lib/ssrfGuard.js';
-
-const testEnv = {
+const testEnv = vi.hoisted(() => ({
   NODE_ENV: 'test',
   CORS_ORIGIN: ['http://localhost:5173'],
   STANDARD_BODY_LIMIT: '100kb',
@@ -260,46 +253,66 @@ const testEnv = {
   SECRET_ENCRYPTION_KEY: 'a1b2c3d4e5f60718'.repeat(4),
   ALLOW_LOCAL_REPLAY_TARGETS: false,
   DELIVERY_TIMEOUT_MS: 5000,
-};
+}));
 
-const publicSsrfCheck = (url, opts) =>
-  validateReplayUrl(url, {
-    ...opts,
-    lookup: async () => [{ address: '93.184.216.34', family: 4 }],
-  });
+const queueSpies = vi.hoisted(() => ({
+  enqueuedDeliveries: [],
+  enqueuedCleanups: [],
+}));
 
-function createTestHarness() {
-  const enqueuedDeliveries = [];
-  const enqueuedCleanups = [];
+const emitted = vi.hoisted(() => []);
 
-  const endpointCache = {
+vi.mock('../../src/config/env.js', () => ({
+  getEnv: () => testEnv,
+}));
+
+vi.mock('../../src/modules/endpoints/endpoint.cache.js', () => ({
+  endpointCache: {
     getBySlug: async () => null,
     setBySlug: async () => {},
     invalidateBySlug: async () => {},
+  },
+}));
+
+vi.mock('../../src/queues/queues.js', () => ({
+  enqueueDelivery: async (payload) => {
+    queueSpies.enqueuedDeliveries.push(payload);
+    return `delivery-${payload.deliveryId}`;
+  },
+  enqueueCleanup: async (payload) => {
+    queueSpies.enqueuedCleanups.push(payload);
+    return `cleanup-${payload.endpointId}`;
+  },
+}));
+
+vi.mock('../../src/modules/realtime/workerEmitter.js', () => ({
+  emitDeliveryUpdated: (epId, payload) => emitted.push({ epId, payload }),
+}));
+
+vi.mock('../../src/lib/ssrfGuard.js', async () => {
+  const actual = await vi.importActual('../../src/lib/ssrfGuard.js');
+  return {
+    ...actual,
+    validateReplayUrl: (url, opts) =>
+      actual.validateReplayUrl(url, {
+        ...opts,
+        lookup: async () => [{ address: '93.184.216.34', family: 4 }],
+      }),
   };
+});
 
-  const queues = {
-    enqueueDelivery: async (payload) => {
-      enqueuedDeliveries.push(payload);
-      return `delivery-${payload.deliveryId}`;
-    },
-    enqueueCleanup: async (payload) => {
-      enqueuedCleanups.push(payload);
-      return `cleanup-${payload.endpointId}`;
-    },
+import { app } from '../../src/app.js';
+import {
+  processCleanupJob,
+  processDeliveryJob,
+} from '../../src/modules/deliveries/delivery.processor.js';
+
+function createTestHarness() {
+  return {
+    app,
+    enqueuedDeliveries: queueSpies.enqueuedDeliveries,
+    enqueuedCleanups: queueSpies.enqueuedCleanups,
   };
-
-  const app = createApp({
-    env: testEnv,
-    logger: null,
-    checkMongo: async () => ({ status: 'up' }),
-    checkRedis: async () => ({ status: 'up' }),
-    endpointCache,
-    queues,
-    ssrfCheck: publicSsrfCheck,
-  });
-
-  return { app, enqueuedDeliveries, enqueuedCleanups };
 }
 
 async function seedOwnerEndpointAndEvent(app, email = 'owner@example.com') {
@@ -334,6 +347,10 @@ beforeEach(() => {
   stores.events.clear();
   stores.deliveries.clear();
   stores.timelines.length = 0;
+  queueSpies.enqueuedDeliveries.length = 0;
+  queueSpies.enqueuedCleanups.length = 0;
+  emitted.length = 0;
+  vi.unstubAllGlobals();
 });
 
 describe('Phase 3 — Replay enqueue, idempotency, SSRF & delivery APIs', () => {
@@ -415,30 +432,24 @@ describe('Phase 3 — Delivery & cleanup job processors', () => {
       .send({});
     const deliveryId = replayRes.body.data.deliveryId;
 
-    const emitted = [];
-    const fetchOk = async () =>
-      new Response('{"ok":true}', {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      });
-
-    const result = await processDeliveryJob(
-      {
-        data: {
-          deliveryId,
-          eventId,
-          endpointId: endpoint.id,
-          targetUrl: 'https://hooks.example.com/replay',
-        },
-        opts: { attempts: 3 },
-      },
-      {
-        env: testEnv,
-        fetchImpl: fetchOk,
-        ssrfCheck: publicSsrfCheck,
-        emitDeliveryUpdated: (epId, payload) => emitted.push({ epId, payload }),
-      }
+    vi.stubGlobal(
+      'fetch',
+      async () =>
+        new Response('{"ok":true}', {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
     );
+
+    const result = await processDeliveryJob({
+      data: {
+        deliveryId,
+        eventId,
+        endpointId: endpoint.id,
+        targetUrl: 'https://hooks.example.com/replay',
+      },
+      opts: { attempts: 3 },
+    });
 
     expect(result.succeeded).toBe(true);
     const stored = stores.deliveries.get(deliveryId);
@@ -459,25 +470,18 @@ describe('Phase 3 — Delivery & cleanup job processors', () => {
       .send({});
     const deliveryId = replayRes.body.data.deliveryId;
 
-    const fetch400 = async () => new Response('bad payload', { status: 400 });
+    vi.stubGlobal('fetch', async () => new Response('bad payload', { status: 400 }));
 
     await expect(
-      processDeliveryJob(
-        {
-          data: {
-            deliveryId,
-            eventId,
-            endpointId: endpoint.id,
-            targetUrl: 'https://hooks.example.com/replay',
-          },
-          opts: { attempts: 3 },
+      processDeliveryJob({
+        data: {
+          deliveryId,
+          eventId,
+          endpointId: endpoint.id,
+          targetUrl: 'https://hooks.example.com/replay',
         },
-        {
-          env: testEnv,
-          fetchImpl: fetch400,
-          ssrfCheck: publicSsrfCheck,
-        }
-      )
+        opts: { attempts: 3 },
+      })
     ).rejects.toBeInstanceOf(UnrecoverableError);
 
     expect(stores.deliveries.get(deliveryId).status).toBe('failed');
@@ -494,7 +498,7 @@ describe('Phase 3 — Delivery & cleanup job processors', () => {
       .send({});
     const deliveryId = replayRes.body.data.deliveryId;
 
-    const fetch500 = async () => new Response('server error', { status: 500 });
+    vi.stubGlobal('fetch', async () => new Response('server error', { status: 500 }));
     const job = {
       data: {
         deliveryId,
@@ -506,28 +510,16 @@ describe('Phase 3 — Delivery & cleanup job processors', () => {
     };
 
     // Attempt 1 -> retryable Error, status returns to queued
-    await expect(
-      processDeliveryJob(job, {
-        env: testEnv,
-        fetchImpl: fetch500,
-        ssrfCheck: publicSsrfCheck,
-      })
-    ).rejects.toThrow(/HTTP 500/);
+    await expect(processDeliveryJob(job)).rejects.toThrow(/HTTP 500/);
     expect(stores.deliveries.get(deliveryId).status).toBe('queued');
 
     // Attempt 2 (final) -> marks failed
-    await expect(
-      processDeliveryJob(job, {
-        env: testEnv,
-        fetchImpl: fetch500,
-        ssrfCheck: publicSsrfCheck,
-      })
-    ).rejects.toThrow(/HTTP 500/);
+    await expect(processDeliveryJob(job)).rejects.toThrow(/HTTP 500/);
     expect(stores.deliveries.get(deliveryId).status).toBe('failed');
     expect(stores.deliveries.get(deliveryId).attemptCount).toBe(2);
 
     // Cleanup job deletes all associated records
-    const counts = await processCleanupJob({ data: { endpointId: endpoint.id } }, {});
+    const counts = await processCleanupJob({ data: { endpointId: endpoint.id } });
     expect(counts.events).toBe(1);
     expect(counts.deliveries).toBe(1);
     expect(counts.timelines).toBeGreaterThanOrEqual(2);

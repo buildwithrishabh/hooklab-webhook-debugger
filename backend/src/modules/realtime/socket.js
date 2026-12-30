@@ -1,14 +1,20 @@
 import { Server } from 'socket.io';
+import { getEnv } from '../../config/env.js';
+import { logger } from '../../config/logger.js';
 import { verifyAccessToken } from '../../lib/jwt.js';
 import { User } from '../auth/user.model.js';
 import { Endpoint } from '../endpoints/endpoint.model.js';
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
 
-export function createRealtimeServer({ httpServer, env, logger }) {
+let io = null;
+let ws = null;
+
+export function initRealtimeServer(httpServer) {
+  const env = getEnv();
   const allowedOrigins = new Set(env.CORS_ORIGIN);
 
-  const io = new Server(httpServer, {
+  io = new Server(httpServer, {
     cors: {
       origin(origin, callback) {
         if (!origin || allowedOrigins.has(origin)) {
@@ -21,7 +27,7 @@ export function createRealtimeServer({ httpServer, env, logger }) {
     },
   });
 
-  const ws = io.of('/ws');
+  ws = io.of('/ws');
 
   // JWT handshake auth matching HTTP authenticate middleware
   ws.use(async (socket, next) => {
@@ -78,7 +84,7 @@ export function createRealtimeServer({ httpServer, env, logger }) {
         await socket.join(room);
         ack?.({ ok: true, room });
       } catch (err) {
-        logger?.warn({ err }, 'Socket endpoint:join failed');
+        logger.warn({ err }, 'Socket endpoint:join failed');
         ack?.({ ok: false, error: 'Failed to join endpoint room' });
       }
     });
@@ -92,24 +98,25 @@ export function createRealtimeServer({ httpServer, env, logger }) {
     });
   });
 
-  const emitWebhookReceived = (endpointId, eventSummary) => {
-    ws.to(`endpoint:${endpointId}`).emit('webhook:received', eventSummary);
-  };
+  return { io, ws };
+}
 
-  const emitDeliveryUpdated = (endpointId, deliverySummary) => {
-    ws.to(`endpoint:${endpointId}`).emit('delivery:updated', deliverySummary);
-  };
+export function emitWebhookReceived(endpointId, eventSummary) {
+  ws?.to(`endpoint:${endpointId}`).emit('webhook:received', eventSummary);
+}
 
-  const close = () =>
-    new Promise((resolve) => {
-      io.close(() => resolve());
-    });
+export function emitDeliveryUpdated(endpointId, deliverySummary) {
+  ws?.to(`endpoint:${endpointId}`).emit('delivery:updated', deliverySummary);
+}
 
-  return {
-    io,
-    ws,
-    emitWebhookReceived,
-    emitDeliveryUpdated,
-    close,
-  };
+export function closeRealtimeServer() {
+  if (!io) {
+    return Promise.resolve();
+  }
+  const serverToClose = io;
+  io = null;
+  ws = null;
+  return new Promise((resolve) => {
+    serverToClose.close(() => resolve());
+  });
 }

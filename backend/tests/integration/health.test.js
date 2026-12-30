@@ -1,24 +1,33 @@
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
-import { createApp } from '../../src/app.js';
+import { describe, expect, it, vi } from 'vitest';
 
-const testEnv = {
-  CORS_ORIGIN: ['http://localhost:5173'],
-  STANDARD_BODY_LIMIT: '100kb',
-};
+const healthState = vi.hoisted(() => ({
+  mongoStatus: 'up',
+  redisStatus: 'up',
+}));
 
-function makeApp({ mongoStatus = 'up', redisStatus = 'up' } = {}) {
-  return createApp({
-    env: testEnv,
-    logger: null,
-    checkMongo: async () => ({ status: mongoStatus }),
-    checkRedis: async () => ({ status: redisStatus }),
-  });
-}
+vi.mock('../../src/config/env.js', () => ({
+  getEnv: () => ({
+    NODE_ENV: 'test',
+    CORS_ORIGIN: ['http://localhost:5173'],
+    STANDARD_BODY_LIMIT: '100kb',
+    MAX_WEBHOOK_BODY_BYTES: 1024,
+  }),
+}));
+
+vi.mock('../../src/config/mongo.js', () => ({
+  pingMongo: async () => ({ status: healthState.mongoStatus }),
+}));
+
+vi.mock('../../src/config/redis.js', () => ({
+  pingRedis: async () => ({ status: healthState.redisStatus }),
+  getRedisClient: () => null,
+}));
+
+import { app } from '../../src/app.js';
 
 describe('Phase 0 HTTP foundation', () => {
   it('GET /health/live returns 200 with requestId and security headers', async () => {
-    const app = makeApp();
     const res = await request(app).get('/health/live');
 
     expect(res.status).toBe(200);
@@ -31,7 +40,6 @@ describe('Phase 0 HTTP foundation', () => {
   });
 
   it('reuses a valid incoming x-request-id header', async () => {
-    const app = makeApp();
     const res = await request(app)
       .get('/health/live')
       .set('x-request-id', 'trace_12345678');
@@ -41,7 +49,8 @@ describe('Phase 0 HTTP foundation', () => {
   });
 
   it('GET /health/ready returns 200 when MongoDB and Redis are up', async () => {
-    const app = makeApp({ mongoStatus: 'up', redisStatus: 'up' });
+    healthState.mongoStatus = 'up';
+    healthState.redisStatus = 'up';
     const res = await request(app).get('/health/ready');
 
     expect(res.status).toBe(200);
@@ -52,7 +61,8 @@ describe('Phase 0 HTTP foundation', () => {
   });
 
   it('GET /health/ready returns 503 when Redis or MongoDB is down', async () => {
-    const app = makeApp({ mongoStatus: 'up', redisStatus: 'down' });
+    healthState.mongoStatus = 'up';
+    healthState.redisStatus = 'down';
     const res = await request(app).get('/health/ready');
 
     expect(res.status).toBe(503);
@@ -62,7 +72,6 @@ describe('Phase 0 HTTP foundation', () => {
   });
 
   it('GET /api/v1 returns Phase 0 info envelope', async () => {
-    const app = makeApp();
     const res = await request(app).get('/api/v1');
 
     expect(res.status).toBe(200);
@@ -77,7 +86,6 @@ describe('Phase 0 HTTP foundation', () => {
   });
 
   it('returns standardized 404 error envelope for unknown routes', async () => {
-    const app = makeApp();
     const res = await request(app).get('/api/v1/does-not-exist');
 
     expect(res.status).toBe(404);
@@ -87,8 +95,6 @@ describe('Phase 0 HTTP foundation', () => {
   });
 
   it('allows configured CORS origin and blocks unknown origins', async () => {
-    const app = makeApp();
-
     const allowed = await request(app)
       .get('/api/v1')
       .set('Origin', 'http://localhost:5173');

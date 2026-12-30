@@ -1,11 +1,17 @@
 import { performance } from 'node:perf_hooks';
 import { UnrecoverableError } from 'bullmq';
+import { getEnv } from '../../config/env.js';
+import { logger } from '../../config/logger.js';
 import { validateReplayUrl } from '../../lib/ssrfGuard.js';
+import { emitDeliveryUpdated } from '../realtime/workerEmitter.js';
 import { WebhookEvent } from '../events/webhookEvent.model.js';
 import { EventTimeline } from '../events/eventTimeline.model.js';
 import { Delivery } from './delivery.model.js';
 
+// Max 4KB response body store karte hain
 const MAX_RESPONSE_SNIPPET_BYTES = 4096;
+
+// Auto-managed/hop-by-hop headers forward nahi karte
 const HOP_BY_HOP_HEADERS = new Set([
   'host',
   'content-length',
@@ -20,6 +26,7 @@ const HOP_BY_HOP_HEADERS = new Set([
   'accept-encoding',
 ]);
 
+// Headers clean karke HookLab replay headers add karta hai
 function buildOutboundHeaders(event, { deliveryId, eventId, attemptNumber }) {
   const headers = {};
   const sourceHeaders = event.headers || {};
@@ -40,6 +47,7 @@ function buildOutboundHeaders(event, { deliveryId, eventId, attemptNumber }) {
   return headers;
 }
 
+// Response body ko 4KB tak truncate karta hai
 function truncateSnippet(text) {
   if (!text) return null;
   const buf = Buffer.from(text, 'utf8');
@@ -47,10 +55,12 @@ function truncateSnippet(text) {
   return buf.subarray(0, MAX_RESPONSE_SNIPPET_BYTES).toString('utf8');
 }
 
+// Retryable errors: 5xx, 408, 429
 function isRetryableStatus(status) {
   return status >= 500 || status === 408 || status === 429;
 }
 
+// WebSocket update ke liye lightweight payload
 function serializeDeliverySummary(delivery) {
   return {
     deliveryId: String(delivery._id ?? delivery.id),
@@ -64,40 +74,34 @@ function serializeDeliverySummary(delivery) {
 }
 
 // ================= DELIVERY JOB PROCESSOR =================
-export async function processDeliveryJob(job, deps) {
-  const {
-    env,
-    logger,
-    fetchImpl = fetch,
-    emitDeliveryUpdated,
-    DeliveryModel = Delivery,
-    WebhookEventModel = WebhookEvent,
-    EventTimelineModel = EventTimeline,
-    ssrfCheck = validateReplayUrl,
-  } = deps;
-
+// Worker mein 'deliver-event' job execute karta hai
+export async function processDeliveryJob(job) {
+  const env = getEnv();
   const { deliveryId, eventId, endpointId, targetUrl } = job.data;
 
-  const delivery = await DeliveryModel.findById(deliveryId).exec();
+  // 1. Missing ya already succeeded ho to skip
+  const delivery = await Delivery.findById(deliveryId).exec();
   if (!delivery || delivery.status === 'succeeded') {
     return { skipped: true };
   }
 
-  const event = await WebhookEventModel.findById(eventId).exec();
+  // 2. Event delete ho gaya to fail + no retry
+  const event = await WebhookEvent.findById(eventId).exec();
   if (!event) {
     const now = new Date();
-    const failed = await DeliveryModel.findByIdAndUpdate(
+    const failed = await Delivery.findByIdAndUpdate(
       deliveryId,
       { $set: { status: 'failed', completedAt: now } },
       { new: true }
     ).exec();
     if (failed) {
-      emitDeliveryUpdated?.(String(endpointId), serializeDeliverySummary(failed));
+      emitDeliveryUpdated(String(endpointId), serializeDeliverySummary(failed));
     }
     throw new UnrecoverableError('Source webhook event no longer exists');
   }
 
-  await DeliveryModel.findByIdAndUpdate(deliveryId, {
+  // 3. Status 'in_progress' mark karo
+  await Delivery.findByIdAndUpdate(deliveryId, {
     $set: { status: 'in_progress' },
   }).exec();
 
@@ -105,9 +109,9 @@ export async function processDeliveryJob(job, deps) {
   const maxAttempts = job.opts?.attempts ?? delivery.maxAttempts ?? 3;
   const isFinalAttempt = attemptNumber >= maxAttempts;
 
-  // Re-validate URL at execution time to defend against DNS rebinding
+  // 4. Dobara SSRF check (DNS rebinding defense)
   try {
-    await ssrfCheck(targetUrl, {
+    await validateReplayUrl(targetUrl, {
       allowLocalTargets: env.ALLOW_LOCAL_REPLAY_TARGETS,
     });
   } catch (err) {
@@ -122,7 +126,7 @@ export async function processDeliveryJob(job, deps) {
       attemptedAt: now,
     };
 
-    const updated = await DeliveryModel.findByIdAndUpdate(
+    const updated = await Delivery.findByIdAndUpdate(
       deliveryId,
       {
         $push: { attempts: attempt },
@@ -137,7 +141,7 @@ export async function processDeliveryJob(job, deps) {
       { new: true }
     ).exec();
 
-    await EventTimelineModel.create({
+    await EventTimeline.create({
       eventId,
       endpointId,
       type: 'delivery_failed',
@@ -148,12 +152,12 @@ export async function processDeliveryJob(job, deps) {
     });
 
     if (updated) {
-      emitDeliveryUpdated?.(String(endpointId), serializeDeliverySummary(updated));
+      emitDeliveryUpdated(String(endpointId), serializeDeliverySummary(updated));
     }
     throw new UnrecoverableError(err.message);
   }
 
-  // Execute outbound HTTP request
+  // 5. Outbound HTTP replay bhejo
   const method = (event.method || 'POST').toUpperCase();
   const canHaveBody = method !== 'GET' && method !== 'HEAD';
   const headers = buildOutboundHeaders(event, { deliveryId, eventId, attemptNumber });
@@ -168,7 +172,8 @@ export async function processDeliveryJob(job, deps) {
   let errorMessage = null;
 
   try {
-    const response = await fetchImpl(targetUrl, {
+    // redirect: 'error' taaki redirect se SSRF na ho
+    const response = await fetch(targetUrl, {
       method,
       headers,
       body: canHaveBody ? event.rawBody || '' : undefined,
@@ -181,10 +186,11 @@ export async function processDeliveryJob(job, deps) {
     const rawResponseText = await response.text();
     responseBodySnippet = truncateSnippet(rawResponseText);
 
+    // 2xx -> succeeded
     if (responseStatus >= 200 && responseStatus < 300) {
       const durationMs = Math.round(performance.now() - start);
       const now = new Date();
-      const updated = await DeliveryModel.findByIdAndUpdate(
+      const updated = await Delivery.findByIdAndUpdate(
         deliveryId,
         {
           $push: {
@@ -209,7 +215,7 @@ export async function processDeliveryJob(job, deps) {
         { new: true }
       ).exec();
 
-      await EventTimelineModel.create({
+      await EventTimeline.create({
         eventId,
         endpointId,
         type: 'delivery_succeeded',
@@ -220,7 +226,7 @@ export async function processDeliveryJob(job, deps) {
       });
 
       if (updated) {
-        emitDeliveryUpdated?.(String(endpointId), serializeDeliverySummary(updated));
+        emitDeliveryUpdated(String(endpointId), serializeDeliverySummary(updated));
       }
       return { succeeded: true, statusCode: responseStatus, durationMs };
     }
@@ -235,12 +241,13 @@ export async function processDeliveryJob(job, deps) {
     clearTimeout(timer);
   }
 
+  // 6. Retry ya permanent fail decide karo
   const durationMs = Math.round(performance.now() - start);
   const now = new Date();
   const nonRetryable = responseStatus !== null && !isRetryableStatus(responseStatus);
   const markFailed = nonRetryable || isFinalAttempt;
 
-  const updated = await DeliveryModel.findByIdAndUpdate(
+  const updated = await Delivery.findByIdAndUpdate(
     deliveryId,
     {
       $push: {
@@ -265,7 +272,7 @@ export async function processDeliveryJob(job, deps) {
     { new: true }
   ).exec();
 
-  await EventTimelineModel.create({
+  await EventTimeline.create({
     eventId,
     endpointId,
     type: markFailed ? 'delivery_failed' : 'delivery_attempted',
@@ -278,36 +285,32 @@ export async function processDeliveryJob(job, deps) {
   });
 
   if (updated) {
-    emitDeliveryUpdated?.(String(endpointId), serializeDeliverySummary(updated));
+    emitDeliveryUpdated(String(endpointId), serializeDeliverySummary(updated));
   }
 
-  logger?.warn(
+  logger.warn(
     { deliveryId, endpointId, attemptNumber, responseStatus, errorMessage },
     'Replay delivery attempt failed'
   );
 
+  // No retry on 4xx (except 408/429)
   if (nonRetryable) {
     throw new UnrecoverableError(errorMessage);
   }
 
+  // Normal Error -> BullMQ retry karega
   throw new Error(errorMessage);
 }
 
 // ================= CLEANUP JOB PROCESSOR =================
-export async function processCleanupJob(job, deps) {
-  const {
-    logger,
-    DeliveryModel = Delivery,
-    WebhookEventModel = WebhookEvent,
-    EventTimelineModel = EventTimeline,
-  } = deps;
-
+// Deleted endpoint ka saara data parallel mein hataata hai
+export async function processCleanupJob(job) {
   const { endpointId } = job.data;
 
   const [timelines, deliveries, events] = await Promise.all([
-    EventTimelineModel.deleteMany({ endpointId }).exec(),
-    DeliveryModel.deleteMany({ endpointId }).exec(),
-    WebhookEventModel.deleteMany({ endpointId }).exec(),
+    EventTimeline.deleteMany({ endpointId }).exec(),
+    Delivery.deleteMany({ endpointId }).exec(),
+    WebhookEvent.deleteMany({ endpointId }).exec(),
   ]);
 
   const counts = {
@@ -316,6 +319,6 @@ export async function processCleanupJob(job, deps) {
     events: events?.deletedCount ?? 0,
   };
 
-  logger?.info({ endpointId, counts }, 'Cleaned up deleted endpoint data');
+  logger.info({ endpointId, counts }, 'Cleaned up deleted endpoint data');
   return counts;
 }

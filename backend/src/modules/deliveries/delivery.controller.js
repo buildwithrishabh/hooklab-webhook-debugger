@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
+import { getEnv } from '../../config/env.js';
 import { createError } from '../../lib/errors.js';
 import { validateReplayUrl } from '../../lib/ssrfGuard.js';
+import { enqueueDelivery } from '../../queues/queues.js';
 import { Endpoint } from '../endpoints/endpoint.model.js';
 import { WebhookEvent } from '../events/webhookEvent.model.js';
 import { EventTimeline } from '../events/eventTimeline.model.js';
@@ -33,9 +35,9 @@ function serializeDeliveryDetail(delivery) {
   };
 }
 
-export function createDeliveryController({ env, queues, ssrfCheck = validateReplayUrl }) {
-  // ================= REPLAY EVENT =================
-  const replayEvent = async (req, res, next) => {
+// ================= REPLAY EVENT =================
+export const replayEvent = async (req, res, next) => {
+  const env = getEnv();
     try {
       const { eventId } = req.params;
 
@@ -68,7 +70,7 @@ export function createDeliveryController({ env, queues, ssrfCheck = validateRepl
         );
       }
 
-      const targetUrl = await ssrfCheck(rawTargetUrl, {
+      const targetUrl = await validateReplayUrl(rawTargetUrl, {
         allowLocalTargets: env.ALLOW_LOCAL_REPLAY_TARGETS,
       });
 
@@ -117,7 +119,7 @@ export function createDeliveryController({ env, queues, ssrfCheck = validateRepl
       }
 
       const deliveryId = String(delivery.id ?? delivery._id);
-      const bullJobId = await queues.enqueueDelivery({
+      const bullJobId = await enqueueDelivery({
         deliveryId,
         eventId: String(event._id ?? event.id),
         endpointId: String(endpoint._id ?? endpoint.id),
@@ -156,7 +158,7 @@ export function createDeliveryController({ env, queues, ssrfCheck = validateRepl
   };
 
   // ================= LIST EVENT DELIVERIES =================
-  const listEventDeliveries = async (req, res, next) => {
+export const listEventDeliveries = async (req, res, next) => {
     try {
       const { eventId } = req.params;
 
@@ -188,7 +190,7 @@ export function createDeliveryController({ env, queues, ssrfCheck = validateRepl
   };
 
   // ================= LIST ENDPOINT DELIVERIES =================
-  const listEndpointDeliveries = async (req, res, next) => {
+export const listEndpointDeliveries = async (req, res, next) => {
     try {
       const { endpointId } = req.params;
       const { page, limit, status } = req.query;
@@ -233,7 +235,7 @@ export function createDeliveryController({ env, queues, ssrfCheck = validateRepl
   };
 
   // ================= GET DELIVERY DETAIL =================
-  const getDelivery = async (req, res, next) => {
+export const getDelivery = async (req, res, next) => {
     try {
       const delivery = await Delivery.findOne({
         _id: req.params.deliveryId,
@@ -254,11 +256,3 @@ export function createDeliveryController({ env, queues, ssrfCheck = validateRepl
       return next(error);
     }
   };
-
-  return {
-    replayEvent,
-    listEventDeliveries,
-    listEndpointDeliveries,
-    getDelivery,
-  };
-}

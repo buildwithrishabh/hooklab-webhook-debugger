@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import { getEnv } from '../../config/env.js';
 import { generateOpaqueToken, hashToken } from '../../lib/crypto.js';
 import { signAccessToken } from '../../lib/jwt.js';
 import { createError } from '../../lib/errors.js';
@@ -19,7 +20,8 @@ function serializeUser(user) {
 }
 
 // Refresh cookie scoped to /api/v1/auth; HttpOnly blocks JS access
-function getRefreshCookieOptions(env) {
+function getRefreshCookieOptions() {
+  const env = getEnv();
   const isProduction = env.NODE_ENV === 'production';
   return {
     httpOnly: true,
@@ -31,7 +33,8 @@ function getRefreshCookieOptions(env) {
 }
 
 // Must match set-cookie attributes (path/sameSite/secure) to clear properly
-function getClearCookieOptions(env) {
+function getClearCookieOptions() {
+  const env = getEnv();
   const isProduction = env.NODE_ENV === 'production';
   return {
     httpOnly: true,
@@ -41,37 +44,37 @@ function getClearCookieOptions(env) {
   };
 }
 
-export function createAuthController({ env }) {
-  // Issues JWT access token, stores hashed refresh token, and sets cookie
-  const issueSession = async (res, user) => {
-    const accessToken = signAccessToken(
-      user,
-      env.JWT_ACCESS_SECRET,
-      env.JWT_ACCESS_EXPIRES_IN
-    );
+// Issues JWT access token, stores hashed refresh token, and sets cookie
+async function issueSession(res, user) {
+  const env = getEnv();
+  const accessToken = signAccessToken(
+    user,
+    env.JWT_ACCESS_SECRET,
+    env.JWT_ACCESS_EXPIRES_IN
+  );
 
-    // Store only SHA-256 hash in DB; send raw token via cookie
-    const rawRefreshToken = generateOpaqueToken(32);
-    const tokenHash = hashToken(rawRefreshToken);
-    const expiresAt = new Date(
-      Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000
-    );
+  // Store only SHA-256 hash in DB; send raw token via cookie
+  const rawRefreshToken = generateOpaqueToken(32);
+  const tokenHash = hashToken(rawRefreshToken);
+  const expiresAt = new Date(
+    Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000
+  );
 
-    await RefreshToken.create({
-      userId: user.id ?? user._id,
-      tokenHash,
-      expiresAt,
-      revokedAt: null,
-      replacedByTokenHash: null,
-    }); 
+  await RefreshToken.create({
+    userId: user.id ?? user._id,
+    tokenHash,
+    expiresAt,
+    revokedAt: null,
+    replacedByTokenHash: null,
+  });
 
-    res.cookie(REFRESH_COOKIE_NAME, rawRefreshToken, getRefreshCookieOptions(env));
+  res.cookie(REFRESH_COOKIE_NAME, rawRefreshToken, getRefreshCookieOptions());
 
-    return { accessToken, tokenHash };
-  };
+  return { accessToken, tokenHash };
+}
 
-  // ================= REGISTER =================
-  const register = async (req, res, next) => {
+// ================= REGISTER =================
+export const register = async (req, res, next) => {
     try {
       const { name, email, password } = req.body;
       const normalizedEmail = email.trim().toLowerCase();
@@ -108,7 +111,7 @@ export function createAuthController({ env }) {
   };
 
   // ================= LOGIN =================
-  const login = async (req, res, next) => {
+export const login = async (req, res, next) => {
     try {
       const { email, password } = req.body;
       const normalizedEmail = email.trim().toLowerCase();
@@ -149,7 +152,7 @@ export function createAuthController({ env }) {
   };
 
   // ================= REFRESH =================
-  const refresh = async (req, res, next) => {
+export const refresh = async (req, res, next) => {
     try {
       const rawToken = req.cookies?.[REFRESH_COOKIE_NAME];
       if (!rawToken) {
@@ -160,7 +163,7 @@ export function createAuthController({ env }) {
       const storedToken = await RefreshToken.findOne({ tokenHash }).exec();
 
       if (!storedToken) {
-        res.clearCookie(REFRESH_COOKIE_NAME, getClearCookieOptions(env));
+        res.clearCookie(REFRESH_COOKIE_NAME, getClearCookieOptions());
         return next(createError.unauthorized('Invalid refresh token'));
       }
 
@@ -170,7 +173,7 @@ export function createAuthController({ env }) {
           { userId: storedToken.userId, revokedAt: null },
           { revokedAt: new Date() }
         ).exec();
-        res.clearCookie(REFRESH_COOKIE_NAME, getClearCookieOptions(env));
+        res.clearCookie(REFRESH_COOKIE_NAME, getClearCookieOptions());
         return next(
           createError.unauthorized(
             'Refresh token reuse detected. All sessions revoked.'
@@ -184,7 +187,7 @@ export function createAuthController({ env }) {
           { revokedAt: new Date(), replacedByTokenHash: null },
           { new: true }
         ).exec();
-        res.clearCookie(REFRESH_COOKIE_NAME, getClearCookieOptions(env));
+        res.clearCookie(REFRESH_COOKIE_NAME, getClearCookieOptions());
         return next(createError.unauthorized('Refresh token expired'));
       }
 
@@ -197,7 +200,7 @@ export function createAuthController({ env }) {
           { revokedAt: new Date(), replacedByTokenHash: null },
           { new: true }
         ).exec();
-        res.clearCookie(REFRESH_COOKIE_NAME, getClearCookieOptions(env));
+        res.clearCookie(REFRESH_COOKIE_NAME, getClearCookieOptions());
         return next(createError.unauthorized('User account no longer exists'));
       }
 
@@ -206,7 +209,7 @@ export function createAuthController({ env }) {
           { userId: user.id ?? user._id, revokedAt: null },
           { revokedAt: new Date() }
         ).exec();
-        res.clearCookie(REFRESH_COOKIE_NAME, getClearCookieOptions(env));
+        res.clearCookie(REFRESH_COOKIE_NAME, getClearCookieOptions());
         return next(createError.forbidden('Account is suspended'));
       }
 
@@ -234,7 +237,7 @@ export function createAuthController({ env }) {
   };
 
   // ================= LOGOUT =================
-  const logout = async (req, res, next) => {
+export const logout = async (req, res, next) => {
     try {
       const rawToken = req.cookies?.[REFRESH_COOKIE_NAME];
 
@@ -247,7 +250,7 @@ export function createAuthController({ env }) {
         ).exec();
       }
 
-      res.clearCookie(REFRESH_COOKIE_NAME, getClearCookieOptions(env));
+      res.clearCookie(REFRESH_COOKIE_NAME, getClearCookieOptions());
 
       return res.status(200).json({
         success: true,
@@ -259,7 +262,7 @@ export function createAuthController({ env }) {
   };
 
   // ================= GET ME =================
-  const getMe = async (req, res, next) => {
+export const getMe = async (req, res, next) => {
     try {
       const user = await User.findById(req.user.id).select('-passwordHash').exec();
       if (!user) {
@@ -276,6 +279,3 @@ export function createAuthController({ env }) {
       return next(error);
     }
   };
-
-  return { register, login, refresh, logout, getMe };
-}

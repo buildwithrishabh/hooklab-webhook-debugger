@@ -13,28 +13,28 @@ const REDACT_PATHS = [
   '*.secretOnce',
 ];
 
-// ================= LOGGER FACTORY =================
-export function createLogger({ level = 'info', nodeEnv = 'development' } = {}) {
-  // Pretty colorized output in development, raw JSON in production
-  const transport =
-    nodeEnv === 'development'
-      ? {
-          target: 'pino-pretty',
-          options: {
-            colorize: true,
-            translateTime: 'SYS:standard',
-            ignore: 'pid,hostname',
-          },
-        }
-      : undefined;
+// ================= SINGLETON LOGGER =================
+const nodeEnv = process.env.NODE_ENV || 'development';
+const level = process.env.LOG_LEVEL || 'info';
 
-  return pino({
-    level: nodeEnv === 'test' ? 'silent' : level,
-    redact: {
-      paths: REDACT_PATHS,
-      censor: '[REDACTED]',
-    },
-    base: { service: 'hooklab-api' },
-    transport,
-  });
-}
+const transport =
+  nodeEnv === 'development'
+    ? {
+        target: 'pino-pretty',
+        options: {
+          colorize: true,
+          translateTime: 'SYS:standard',
+          ignore: 'pid,hostname',
+        },
+      }
+    : undefined;
+
+export const logger = pino({
+  level: nodeEnv === 'test' ? 'silent' : level,
+  redact: {
+    paths: REDACT_PATHS,
+    censor: '[REDACTED]',
+  },
+  base: { service: 'hooklab-api' },
+  transport,
+});

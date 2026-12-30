@@ -1,14 +1,16 @@
 import { Worker } from 'bullmq';
-import { Emitter } from '@socket.io/redis-emitter';
 import { getEnv } from './config/env.js';
-import { createLogger } from './config/logger.js';
+import { logger } from './config/logger.js';
 import { connectMongo, disconnectMongo } from './config/mongo.js';
-import { createRedisClient, connectRedis, disconnectRedis } from './config/redis.js';
 import {
   CLEANUP_QUEUE_NAME,
   DELIVERY_QUEUE_NAME,
   createBullRedisConnection,
 } from './queues/queues.js';
+import {
+  closeDeliveryEmitter,
+  initDeliveryEmitter,
+} from './modules/realtime/workerEmitter.js';
 import {
   processCleanupJob,
   processDeliveryJob,
@@ -16,25 +18,16 @@ import {
 
 async function startWorker() {
   const env = getEnv();
-  const logger = createLogger({ level: env.LOG_LEVEL, nodeEnv: env.NODE_ENV });
 
-  await connectMongo(env.MONGO_URI, logger);
+  await connectMongo();
+  await initDeliveryEmitter();
 
-  // Separate Redis client for Socket.IO cross-process event emitter
-  const emitterRedis = createRedisClient(env.REDIS_URL, logger);
-  await connectRedis(emitterRedis);
-  const ioEmitter = new Emitter(emitterRedis);
-
-  const emitDeliveryUpdated = (endpointId, deliverySummary) => {
-    ioEmitter.of('/ws').to(`endpoint:${endpointId}`).emit('delivery:updated', deliverySummary);
-  };
-
-  const deliveryConnection = createBullRedisConnection(env.REDIS_URL, logger);
-  const cleanupConnection = createBullRedisConnection(env.REDIS_URL, logger);
+  const deliveryConnection = createBullRedisConnection();
+  const cleanupConnection = createBullRedisConnection();
 
   const deliveryWorker = new Worker(
     DELIVERY_QUEUE_NAME,
-    (job) => processDeliveryJob(job, { env, logger, emitDeliveryUpdated }),
+    (job) => processDeliveryJob(job),
     {
       connection: deliveryConnection,
       concurrency: env.WORKER_CONCURRENCY,
@@ -43,7 +36,7 @@ async function startWorker() {
 
   const cleanupWorker = new Worker(
     CLEANUP_QUEUE_NAME,
-    (job) => processCleanupJob(job, { logger }),
+    (job) => processCleanupJob(job),
     {
       connection: cleanupConnection,
       concurrency: 2,
@@ -83,8 +76,8 @@ async function startWorker() {
         deliveryConnection.quit(),
         cleanupConnection.quit(),
       ]);
-      await disconnectRedis(emitterRedis, logger);
-      await disconnectMongo(logger);
+      await closeDeliveryEmitter();
+      await disconnectMongo();
 
       clearTimeout(timer);
       logger.info('Worker shutdown complete.');

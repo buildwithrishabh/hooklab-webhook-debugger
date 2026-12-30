@@ -1,4 +1,6 @@
 import mongoose from 'mongoose';
+import { getEnv } from './env.js';
+import { logger } from './logger.js';
 
 const READY_STATE_LABEL = {
   0: 'disconnected',
@@ -8,21 +10,22 @@ const READY_STATE_LABEL = {
 };
 
 // ================= CONNECT / DISCONNECT =================
-export async function connectMongo(uri, logger) {
+export async function connectMongo() {
+  const env = getEnv();
   mongoose.set('strictQuery', true);
-  await mongoose.connect(uri, {
+  await mongoose.connect(env.MONGO_URI, {
     serverSelectionTimeoutMS: 5000,
   });
-  logger?.info('MongoDB connected successfully');
+  logger.info('MongoDB connected successfully');
   return mongoose.connection;
 }
 
-export async function disconnectMongo(logger) {
+export async function disconnectMongo() {
   if (mongoose.connection.readyState === 0) {
     return;
   }
   await mongoose.connection.close();
-  logger?.info('MongoDB connection closed.');
+  logger.info('MongoDB connection closed.');
 }
 
 // ================= HEALTH CHECK =================

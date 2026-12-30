@@ -1,17 +1,13 @@
 import { Router } from 'express';
+import { authenticate } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { registerSchema, loginSchema } from './auth.validators.js';
-import { createAuthController } from './auth.controller.js';
+import { register, login, refresh, logout, getMe } from './auth.controller.js';
 
-export function createAuthRouter({ env, authenticate }) {
-  const router = Router();
-  const controller = createAuthController({ env });
+export const authRouter = Router();
 
-  router.post('/register', validate(registerSchema), controller.register);
-  router.post('/login', validate(loginSchema), controller.login);
-  router.post('/refresh', controller.refresh);
-  router.post('/logout', controller.logout);
-  router.get('/me', authenticate, controller.getMe);
-
-  return router;
-}
+authRouter.post('/register', validate(registerSchema), register);
+authRouter.post('/login', validate(loginSchema), login);
+authRouter.post('/refresh', refresh);
+authRouter.post('/logout', logout);
+authRouter.get('/me', authenticate, getMe);

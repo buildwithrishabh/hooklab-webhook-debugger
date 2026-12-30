@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { authenticate } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import {
   deliveryIdParamsSchema,
@@ -6,46 +7,30 @@ import {
   listEndpointDeliveriesSchema,
   replayEventSchema,
 } from './delivery.validators.js';
-import { createDeliveryController } from './delivery.controller.js';
+import {
+  replayEvent,
+  listEventDeliveries,
+  listEndpointDeliveries,
+  getDelivery,
+} from './delivery.controller.js';
 
-export function createEventDeliveriesRouter({ env, queues, authenticate, ssrfCheck }) {
-  const router = Router();
-  const controller = createDeliveryController({ env, queues, ssrfCheck });
+export const eventDeliveriesRouter = Router();
+eventDeliveriesRouter.use(authenticate);
+eventDeliveriesRouter.post('/:eventId/replays', validate(replayEventSchema), replayEvent);
+eventDeliveriesRouter.get(
+  '/:eventId/deliveries',
+  validate(eventDeliveriesParamsSchema),
+  listEventDeliveries
+);
 
-  router.use(authenticate);
+export const endpointDeliveriesRouter = Router();
+endpointDeliveriesRouter.use(authenticate);
+endpointDeliveriesRouter.get(
+  '/:endpointId/deliveries',
+  validate(listEndpointDeliveriesSchema),
+  listEndpointDeliveries
+);
 
-  router.post('/:eventId/replays', validate(replayEventSchema), controller.replayEvent);
-  router.get(
-    '/:eventId/deliveries',
-    validate(eventDeliveriesParamsSchema),
-    controller.listEventDeliveries
-  );
-
-  return router;
-}
-
-export function createEndpointDeliveriesRouter({ env, queues, authenticate, ssrfCheck }) {
-  const router = Router();
-  const controller = createDeliveryController({ env, queues, ssrfCheck });
-
-  router.use(authenticate);
-
-  router.get(
-    '/:endpointId/deliveries',
-    validate(listEndpointDeliveriesSchema),
-    controller.listEndpointDeliveries
-  );
-
-  return router;
-}
-
-export function createDeliveriesRouter({ env, queues, authenticate, ssrfCheck }) {
-  const router = Router();
-  const controller = createDeliveryController({ env, queues, ssrfCheck });
-
-  router.use(authenticate);
-
-  router.get('/:deliveryId', validate(deliveryIdParamsSchema), controller.getDelivery);
-
-  return router;
-}
+export const deliveriesRouter = Router();
+deliveriesRouter.use(authenticate);
+deliveriesRouter.get('/:deliveryId', validate(deliveryIdParamsSchema), getDelivery);

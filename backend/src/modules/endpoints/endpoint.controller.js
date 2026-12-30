@@ -1,3 +1,4 @@
+import { getEnv } from '../../config/env.js';
 import {
   encryptSecret,
   generateSigningSecret,
@@ -5,6 +6,8 @@ import {
 } from '../../lib/crypto.js';
 import { generateEndpointSlug } from '../../lib/slug.js';
 import { createError } from '../../lib/errors.js';
+import { enqueueCleanup } from '../../queues/queues.js';
+import { endpointCache } from './endpoint.cache.js';
 import { Endpoint } from './endpoint.model.js';
 
 // Ye function DB wale endpoint data ko clean karke frontend/API ko bhejta hai.
@@ -39,11 +42,9 @@ function serializeEndpoint(endpoint, publicBaseUrl) {
   };
 }
 
-// Ye factory function saare endpoint controllers banata hai.
-// Bahar se `env`, `endpointCache`, aur `queues` pass karte hain taaki code reuse/test karna easy ho.
-export function createEndpointController({ env, endpointCache, queues }) {
-  // ================= CREATE ENDPOINT =================
-  const createEndpoint = async (req, res, next) => {
+// ================= CREATE ENDPOINT =================
+export const createEndpoint = async (req, res, next) => {
+  const env = getEnv();
     try {
       const {
         name,
@@ -100,7 +101,8 @@ export function createEndpointController({ env, endpointCache, queues }) {
   };
 
   // ================= LIST ENDPOINTS =================
-  const listEndpoints = async (req, res, next) => {
+export const listEndpoints = async (req, res, next) => {
+  const env = getEnv();
     try {
       // Sirf current user (`req.user.id`) ke endpoints lao.
       // `.select('-...')` se encrypted secret DB query se hi hata dete hain.
@@ -119,7 +121,8 @@ export function createEndpointController({ env, endpointCache, queues }) {
   };
 
   // ================= GET ENDPOINT =================
-  const getEndpoint = async (req, res, next) => {
+export const getEndpoint = async (req, res, next) => {
+  const env = getEnv();
     try {
       // `_id` ke saath `ownerId` bhi check karte hain taaki koi dusre ka endpoint na dekh sake
       const endpoint = await Endpoint.findOne({
@@ -145,7 +148,8 @@ export function createEndpointController({ env, endpointCache, queues }) {
   };
 
   // ================= UPDATE ENDPOINT =================
-  const updateEndpoint = async (req, res, next) => {
+export const updateEndpoint = async (req, res, next) => {
+  const env = getEnv();
     try {
       // Sirf wahi fields `update` mein daal rahe hain jo user bhej sakta hai (extra/galat fields ignore honge)
       const update = {};
@@ -205,7 +209,8 @@ export function createEndpointController({ env, endpointCache, queues }) {
   };
 
   // ================= TOGGLE ENDPOINT =================
-  const toggleEndpoint = async (req, res, next) => {
+export const toggleEndpoint = async (req, res, next) => {
+  const env = getEnv();
     try {
       // Endpoint ko sirf ON ya OFF karne ke liye simple handler
       const updated = await Endpoint.findOneAndUpdate(
@@ -236,7 +241,8 @@ export function createEndpointController({ env, endpointCache, queues }) {
   };
 
   // ================= ROTATE SECRET =================
-  const rotateSecret = async (req, res, next) => {
+export const rotateSecret = async (req, res, next) => {
+  const env = getEnv();
     try {
       // Purane secret ki jagah naya secret banao aur encrypt karke save karo
       const rawSecret = generateSigningSecret();
@@ -277,7 +283,7 @@ export function createEndpointController({ env, endpointCache, queues }) {
   };
 
   // ================= DELETE ENDPOINT =================
-  const deleteEndpoint = async (req, res, next) => {
+export const deleteEndpoint = async (req, res, next) => {
     try {
       const deleted = await Endpoint.findOneAndDelete({
         _id: req.params.endpointId,
@@ -292,15 +298,13 @@ export function createEndpointController({ env, endpointCache, queues }) {
       await endpointCache.invalidateBySlug(deleted.slug);
 
       // Enqueue async cleanup of events, deliveries, and timelines
-      if (queues?.enqueueCleanup) {
-        try {
-          await queues.enqueueCleanup({
-            endpointId: String(deleted.id ?? deleted._id),
-            ownerId: String(req.user.id),
-          });
-        } catch {
-          // Agar queue fail bhi ho jaye to koi baat nahi, TTL indexes purana data apne aap delete kar denge
-        }
+      try {
+        await enqueueCleanup({
+          endpointId: String(deleted.id ?? deleted._id),
+          ownerId: String(req.user.id),
+        });
+      } catch {
+        // Agar queue fail bhi ho jaye to koi baat nahi, TTL indexes purana data apne aap delete kar denge
       }
 
       return res.status(200).json({
@@ -311,14 +315,3 @@ export function createEndpointController({ env, endpointCache, queues }) {
       return next(error);
     }
   };
-
-  return {
-    createEndpoint,
-    listEndpoints,
-    getEndpoint,
-    updateEndpoint,
-    toggleEndpoint,
-    rotateSecret,
-    deleteEndpoint,
-  };
-}
