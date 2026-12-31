@@ -12,7 +12,12 @@
     "worker": "node src/worker.js",
     "worker:dev": "node --watch src/worker.js",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "loadtest": "k6 run load-tests/ingestion.js",
+    "loadtest:load": "k6 run -e PROFILE=load load-tests/ingestion.js",
+    "docker:build": "docker build -t hooklab-backend:latest .",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down"
   },
   "dependencies": {
     "@socket.io/redis-adapter": "^8.3.0",

@@ -364,7 +364,7 @@ beforeEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('Phase 3 — Replay enqueue, idempotency, SSRF & delivery APIs', () => {
+describe('Replay enqueue, idempotency, SSRF & delivery APIs', () => {
   it('enqueues replay (202), rejects duplicate Idempotency-Key (409), blocks SSRF (400), and enforces ownership', async () => {
     const { app, enqueuedDeliveries, enqueuedCleanups } = createTestHarness();
     const { token, endpoint, eventId } = await seedOwnerEndpointAndEvent(app);
@@ -456,7 +456,7 @@ describe('Phase 3 — Replay enqueue, idempotency, SSRF & delivery APIs', () => 
   });
 });
 
-describe('Phase 3 — Delivery & cleanup job processors', () => {
+describe('Delivery & cleanup job processors', () => {
   it('marks delivery succeeded on 2xx and emits delivery:updated', async () => {
     const { app } = createTestHarness();
     const { token, endpoint, eventId } = await seedOwnerEndpointAndEvent(app);

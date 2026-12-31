@@ -289,7 +289,7 @@ beforeEach(() => {
   slugCache.clear();
 });
 
-describe('Phase 2 — Webhook ingestion, history & timeline', () => {
+describe('Webhook ingestion, history & timeline', () => {
   it('captures JSON and plain-text payloads, updates endpoint counters, and logs received timeline', async () => {
     const { app, slugCache } = createTestHarness();
     const { token } = await registerUser(app, 'owner@example.com');
@@ -477,7 +477,7 @@ describe('Phase 2 — Webhook ingestion, history & timeline', () => {
   });
 });
 
-describe('Phase 2 — Socket.IO /ws live inspector', () => {
+describe('Socket.IO /ws live inspector', () => {
   it('enforces JWT auth, owner-checked room join, and emits webhook:received live', async () => {
     const { app, server, realtime } = createTestHarness();
     const owner = await registerUser(app, 'owner@example.com', 'Owner');
