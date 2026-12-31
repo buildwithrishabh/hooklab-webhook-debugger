@@ -20,6 +20,17 @@ import { Button } from '../components/ui/Button.jsx';
 import { Spinner } from '../components/ui/Spinner.jsx';
 import { Modal } from '../components/ui/Modal.jsx';
 
+function formatUptime(totalSeconds) {
+  if (totalSeconds == null || !Number.isFinite(totalSeconds)) return '—';
+  const secs = Math.max(0, Math.floor(totalSeconds));
+  const days = Math.floor(secs / 86400);
+  const hours = Math.floor((secs % 86400) / 3600);
+  const mins = Math.floor((secs % 3600) / 60);
+  if (days > 0) return `${days}d ${hours}h ${mins}m`;
+  if (hours > 0) return `${hours}h ${mins}m`;
+  return `${mins}m ${secs % 60}s`;
+}
+
 export function AdminPage() {
   const { user: currentUser } = useAuth();
   const toast = useToast();
@@ -39,7 +50,6 @@ export function AdminPage() {
   const [suspendReason, setSuspendReason] = useState('');
   const [updatingUser, setUpdatingUser] = useState(false);
 
-  // Debounce user search input by 250ms and reset to page 1
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearch(search.trim());
@@ -124,8 +134,10 @@ export function AdminPage() {
     <AppShell
       breadcrumbs={
         <div className="flex items-center gap-2">
-          <Shield className="w-3.5 h-3.5 text-yellow-400" />
-          <span className="text-white font-medium">Admin Console</span>
+          <span className="text-zinc-500">Administration</span>
+          <span className="text-zinc-600">/</span>
+          <Shield className="w-3.5 h-3.5 text-indigo-400" />
+          <span className="text-zinc-100 font-medium">Admin Console</span>
         </div>
       }
       topbarRight={
@@ -135,10 +147,12 @@ export function AdminPage() {
         </Button>
       }
     >
-      <div className="mx-auto max-w-7xl px-4 lg:px-6 py-6 space-y-6">
+      <div className="mx-auto max-w-7xl px-4 lg:px-8 py-6 space-y-6">
         <div>
-          <h1 className="text-xl font-semibold text-white tracking-tight">Platform Overview</h1>
-          <p className="mt-1 text-xs text-slate-400">
+          <h1 className="text-xl font-semibold text-zinc-100 tracking-[-0.025em]">
+            Platform Overview
+          </h1>
+          <p className="mt-1 text-[13px] text-zinc-400">
             Check service health, platform activity, and manage user accounts.
           </p>
         </div>
@@ -147,119 +161,153 @@ export function AdminPage() {
           <Spinner label="Loading platform metrics…" />
         ) : (
           <>
-            {/* Unified Hairline Operational Metrics */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#22252B] rounded border border-[#22252B] bg-[#111317]">
-              <div className="px-4 py-3.5">
-                <div className="flex items-center justify-between font-mono text-[11px] text-[#7E8694]">
+            {/* Balanced KPI Cards */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="rounded-xl border border-white/[0.08] bg-[#141417] px-4 py-4">
+                <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400">
                   <span>Users</span>
-                  <Users className="w-3.5 h-3.5 text-[#7E8694]" />
+                  <Users className="w-3.5 h-3.5 text-zinc-500" />
                 </div>
-                <p className="mt-1 font-mono text-2xl font-semibold text-[#F2F4F8] tabular-nums">
-                  {stats?.users?.total ?? 0}
+                <p className="mt-2 font-mono text-2xl font-semibold text-zinc-100 tabular-nums">
+                  {(stats?.users?.total ?? 0).toLocaleString()}
                 </p>
-                <p className="mt-0.5 font-mono text-[10.5px] text-[#7E8694]">
-                  {stats?.users?.active ?? 0} active · {stats?.users?.suspended ?? 0} suspended
+                <p className="mt-1 font-mono text-[11px] text-zinc-500 tabular-nums">
+                  <span className="text-emerald-400">{(stats?.users?.active ?? 0).toLocaleString()} active</span>
+                  {' · '}
+                  <span className={(stats?.users?.suspended ?? 0) > 0 ? 'text-rose-400' : ''}>
+                    {(stats?.users?.suspended ?? 0).toLocaleString()} suspended
+                  </span>
                 </p>
               </div>
-              <div className="px-4 py-3.5 border-l lg:border-l-0 border-[#22252B]">
-                <div className="flex items-center justify-between font-mono text-[11px] text-[#7E8694]">
+
+              <div className="rounded-xl border border-white/[0.08] bg-[#141417] px-4 py-4">
+                <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400">
                   <span>Endpoints</span>
-                  <Webhook className="w-3.5 h-3.5 text-[#7E8694]" />
+                  <Webhook className="w-3.5 h-3.5 text-zinc-500" />
                 </div>
-                <p className="mt-1 font-mono text-2xl font-semibold text-[#F2F4F8] tabular-nums">
-                  {stats?.endpoints?.total ?? 0}
+                <p className="mt-2 font-mono text-2xl font-semibold text-zinc-100 tabular-nums">
+                  {(stats?.endpoints?.total ?? 0).toLocaleString()}
+                </p>
+                <p className="mt-1 font-mono text-[11px] text-zinc-500">
+                  Active receivers
                 </p>
               </div>
-              <div className="px-4 py-3.5">
-                <div className="flex items-center justify-between font-mono text-[11px] text-[#7E8694]">
+
+              <div className="rounded-xl border border-white/[0.08] bg-[#141417] px-4 py-4">
+                <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400">
                   <span>Events (24h)</span>
-                  <Activity className="w-3.5 h-3.5 text-[#7E8694]" />
+                  <Activity className="w-3.5 h-3.5 text-zinc-500" />
                 </div>
-                <p className="mt-1 font-mono text-2xl font-semibold text-[#FACC15] tabular-nums">
-                  {stats?.events?.last24h ?? 0}
+                <p className="mt-2 font-mono text-2xl font-semibold text-zinc-100 tabular-nums">
+                  {(stats?.events?.last24h ?? 0).toLocaleString()}
                 </p>
-                <p className="mt-0.5 font-mono text-[10.5px] text-[#7E8694]">
-                  {stats?.events?.total ?? 0} total captured
+                <p className="mt-1 font-mono text-[11px] text-zinc-500 tabular-nums">
+                  {(stats?.events?.total ?? 0).toLocaleString()} total captured
                 </p>
               </div>
-              <div className="px-4 py-3.5 border-l lg:border-l-0 border-[#22252B]">
-                <div className="flex items-center justify-between font-mono text-[11px] text-[#7E8694]">
+
+              <div className="rounded-xl border border-white/[0.08] bg-[#141417] px-4 py-4">
+                <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400">
                   <span>Deliveries (24h)</span>
-                  <Server className="w-3.5 h-3.5 text-[#7E8694]" />
+                  <Server className="w-3.5 h-3.5 text-zinc-500" />
                 </div>
-                <p className="mt-1 font-mono text-2xl font-semibold text-[#F2F4F8] tabular-nums">
-                  {stats?.deliveries?.last24h ?? 0}
+                <p className="mt-2 font-mono text-2xl font-semibold text-zinc-100 tabular-nums">
+                  {(stats?.deliveries?.last24h ?? 0).toLocaleString()}
                 </p>
-                <p className="mt-0.5 font-mono text-[10.5px] text-[#FCA5A5]">
-                  {stats?.deliveries?.failed ?? 0} failed total
+                <p
+                  className={`mt-1 font-mono text-[11px] tabular-nums ${
+                    (stats?.deliveries?.failed ?? 0) > 0 ? 'text-rose-400' : 'text-zinc-500'
+                  }`}
+                >
+                  {(stats?.deliveries?.failed ?? 0).toLocaleString()} failed total
                 </p>
               </div>
             </div>
 
-            {/* Unified Infrastructure Health Strip */}
-            <div className="grid md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#22252B] rounded border border-[#22252B] bg-[#0D0F12]">
-              <div className="px-4 py-3 flex items-center justify-between">
+            {/* Infrastructure Health Strip */}
+            <div className="grid md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-white/[0.08] rounded-xl border border-white/[0.08] bg-[#0f0f11]">
+              <div className="px-4 py-3.5 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                  <Database className="w-4 h-4 text-[#7E8694]" />
+                  <Database className="w-4 h-4 text-zinc-400" />
                   <div>
-                    <p className="text-xs font-medium text-[#F2F4F8]">MongoDB</p>
-                    <p className="font-mono text-[10px] text-[#7E8694]">Database</p>
+                    <p className="text-[12.5px] font-medium text-zinc-100">MongoDB</p>
+                    <p className="font-mono text-[10.5px] text-zinc-500">Database</p>
                   </div>
                 </div>
                 <span
-                  className={`font-mono text-[11px] px-2 py-0.5 rounded border ${
+                  className={`inline-flex items-center gap-1.5 font-mono text-[11px] px-2.5 py-0.5 rounded-full border ${
                     health?.checks?.mongodb?.status === 'up'
-                      ? 'border-yellow-500/30 bg-yellow-500/10 text-yellow-300'
+                      ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
                       : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
                   }`}
                 >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      health?.checks?.mongodb?.status === 'up' ? 'bg-emerald-400' : 'bg-rose-400'
+                    }`}
+                  />
                   {health?.checks?.mongodb?.status || 'unknown'}
                 </span>
               </div>
-              <div className="px-4 py-3 flex items-center justify-between">
+
+              <div className="px-4 py-3.5 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                  <Server className="w-4 h-4 text-[#7E8694]" />
+                  <Server className="w-4 h-4 text-zinc-400" />
                   <div>
-                    <p className="text-xs font-medium text-[#F2F4F8]">Redis</p>
-                    <p className="font-mono text-[10px] text-[#7E8694]">Queue &amp; cache</p>
+                    <p className="text-[12.5px] font-medium text-zinc-100">Redis</p>
+                    <p className="font-mono text-[10.5px] text-zinc-500">Queue &amp; cache</p>
                   </div>
                 </div>
                 <span
-                  className={`font-mono text-[11px] px-2 py-0.5 rounded border ${
+                  className={`inline-flex items-center gap-1.5 font-mono text-[11px] px-2.5 py-0.5 rounded-full border ${
                     health?.checks?.redis?.status === 'up'
-                      ? 'border-yellow-500/30 bg-yellow-500/10 text-yellow-300'
+                      ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
                       : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
                   }`}
                 >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      health?.checks?.redis?.status === 'up' ? 'bg-emerald-400' : 'bg-rose-400'
+                    }`}
+                  />
                   {health?.checks?.redis?.status || 'unknown'}
                 </span>
               </div>
-              <div className="px-4 py-3 flex items-center justify-between">
+
+              <div className="px-4 py-3.5 flex items-center justify-between">
                 <div>
-                  <p className="text-xs font-medium text-[#F2F4F8]">API Uptime</p>
-                  <p className="font-mono text-[10px] text-[#7E8694]">
-                    Queue status: {health?.queues?.status || 'unknown'}
+                  <p className="text-[12.5px] font-medium text-zinc-100">API Uptime</p>
+                  <p className="font-mono text-[10.5px] text-zinc-500">
+                    Queue status:{' '}
+                    <span className={health?.queues?.status === 'up' ? 'text-emerald-400' : 'text-amber-400'}>
+                      {health?.queues?.status || 'unknown'}
+                    </span>
                   </p>
                 </div>
-                <span className="font-mono text-sm font-semibold text-[#F2F4F8] tabular-nums">
-                  {health?.uptimeSeconds != null ? `${health.uptimeSeconds}s` : '—'}
+                <span
+                  title={health?.uptimeSeconds != null ? `${health.uptimeSeconds.toLocaleString()} seconds` : undefined}
+                  className="font-mono text-sm font-semibold text-zinc-100 tabular-nums"
+                >
+                  {formatUptime(health?.uptimeSeconds)}
                 </span>
               </div>
             </div>
 
             {/* Users Table */}
-            <div className="rounded-xl border border-[#22252B] bg-[#111317] overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#22252B] bg-[#14161B] px-4 py-3">
-                <h2 className="text-sm font-semibold text-white">Users ({pagination.total})</h2>
+            <div className="rounded-xl border border-white/[0.08] bg-[#141417] overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#0f0f11] px-4 py-3">
+                <h2 className="text-sm font-semibold text-zinc-100 tabular-nums">
+                  Users ({pagination.total.toLocaleString()})
+                </h2>
                 <div className="flex items-center gap-2 flex-wrap">
                   <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="search"
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       placeholder="Search name or email…"
-                      className="rounded-lg border border-[#32363F] bg-[#0B0C0E] pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-yellow-500 focus:outline-none"
+                      className="rounded-md border border-white/[0.1] bg-[#09090b] pl-8 pr-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#eab308] focus:outline-none"
                     />
                   </div>
                   <select
@@ -269,7 +317,7 @@ export function AdminPage() {
                       setPagination((prev) => (prev.page === 1 ? prev : { ...prev, page: 1 }));
                     }}
                     aria-label="Filter users by status"
-                    className="rounded-lg border border-[#32363F] bg-[#0B0C0E] px-2.5 py-1.5 font-mono text-xs text-slate-200 focus:border-yellow-500 focus:outline-none"
+                    className="ui-select"
                   >
                     <option value="">All users</option>
                     <option value="false">Active only</option>
@@ -281,7 +329,7 @@ export function AdminPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse min-w-[680px]">
                   <thead>
-                    <tr className="border-b border-[#22252B] bg-[#0D0F12] font-mono text-[11px] uppercase tracking-wider text-slate-400">
+                    <tr className="border-b border-white/[0.08] bg-[#0f0f11]/60 font-mono text-[11px] uppercase tracking-wider text-zinc-500">
                       <th className="px-4 py-2.5 font-medium">User</th>
                       <th className="px-4 py-2.5 font-medium">Role</th>
                       <th className="px-4 py-2.5 font-medium">Status</th>
@@ -289,44 +337,50 @@ export function AdminPage() {
                       <th className="px-4 py-2.5 font-medium text-right">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#22252B] text-xs">
+                  <tbody className="divide-y divide-white/[0.06] text-xs">
                     {users.map((u) => {
                       const isSelf = String(u.id) === String(currentUser?.id);
                       return (
-                        <tr key={u.id} className="hover:bg-[#16181D]">
-                          <td className="px-4 py-2.5">
-                            <p className="font-medium text-white">{u.name}</p>
-                            <p className="font-mono text-[11px] text-slate-400">{u.email}</p>
+                        <tr key={u.id} className="hover:bg-[#1c1c20]/60 transition-colors">
+                          <td className="px-4 py-3">
+                            <p className="font-medium text-zinc-100">{u.name}</p>
+                            <p className="font-mono text-[11px] text-zinc-400">{u.email}</p>
                           </td>
-                          <td className="px-4 py-2.5 font-mono text-[11px]">
+                          <td className="px-4 py-3 font-mono text-[11px]">
                             <span
-                              className={`px-1.5 py-0.5 rounded border ${
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full border ${
                                 u.role === 'admin'
-                                  ? 'border-violet-500/30 bg-violet-500/10 text-violet-300'
-                                  : 'border-slate-700 bg-slate-800/60 text-slate-300'
+                                  ? 'border-indigo-500/30 bg-indigo-500/10 text-indigo-300'
+                                  : 'border-zinc-500/25 bg-zinc-500/10 text-zinc-300'
                               }`}
                             >
                               {u.role}
                             </span>
                           </td>
-                          <td className="px-4 py-2.5 font-mono text-[11px]">
+                          <td className="px-4 py-3 font-mono text-[11px]">
                             <span
-                              className={`px-1.5 py-0.5 rounded border ${
+                              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border ${
                                 u.isSuspended
                                   ? 'border-rose-500/30 bg-rose-500/10 text-rose-300'
-                                  : 'border-yellow-500/30 bg-yellow-500/10 text-yellow-300'
+                                  : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
                               }`}
                             >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  u.isSuspended ? 'bg-rose-400' : 'bg-emerald-400'
+                                }`}
+                              />
                               {u.isSuspended ? 'suspended' : 'active'}
                             </span>
                           </td>
-                          <td className="px-4 py-2.5 font-mono text-[11px] text-slate-400 tabular-nums">
+                          <td className="px-4 py-3 font-mono text-[11px] text-zinc-400 tabular-nums">
                             {formatDateTime(u.lastLoginAt)}
                           </td>
-                          <td className="px-4 py-2.5 text-right">
+                          <td className="px-4 py-3 text-right">
                             <Button
-                              variant={u.isSuspended ? 'secondary' : 'danger'}
+                              variant={isSelf ? 'ghost' : u.isSuspended ? 'secondary' : 'danger'}
                               size="xs"
+                              className="min-w-[82px]"
                               disabled={isSelf}
                               onClick={() => {
                                 setSuspendTarget(u);
@@ -343,9 +397,9 @@ export function AdminPage() {
                 </table>
               </div>
               {pagination.totalPages > 1 && (
-                <div className="flex items-center justify-between border-t border-[#22252B] bg-[#0D0F12] px-4 py-2.5 font-mono text-[11px] text-slate-400">
+                <div className="flex items-center justify-between border-t border-white/[0.08] bg-[#0f0f11] px-4 py-2.5 font-mono text-[11px] text-zinc-400">
                   <span className="tabular-nums">
-                    Page {pagination.page} / {pagination.totalPages} ({pagination.total} total)
+                    Page {pagination.page} / {pagination.totalPages} ({pagination.total.toLocaleString()} total)
                   </span>
                   <div className="flex items-center gap-1.5">
                     <Button
@@ -412,7 +466,7 @@ export function AdminPage() {
       >
         {!suspendTarget?.isSuspended && (
           <div>
-            <label htmlFor="suspend-reason" className="block text-xs font-medium text-slate-300 mb-1.5">
+            <label htmlFor="suspend-reason" className="block text-xs font-medium text-zinc-300 mb-1.5">
               Reason (optional)
             </label>
             <input
@@ -421,7 +475,7 @@ export function AdminPage() {
               value={suspendReason}
               onChange={(e) => setSuspendReason(e.target.value)}
               placeholder="Abuse / rate limit violation"
-              className="w-full rounded-lg border border-[#32363F] bg-[#0B0C0E] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-yellow-500 focus:outline-none"
+              className="w-full rounded-md border border-white/[0.1] bg-[#09090b] px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#eab308] focus:outline-none"
             />
           </div>
         )}

@@ -46,16 +46,22 @@ export function HealthPill({ compact = false }) {
   const isChecking = health.status === 'checking';
 
   const dotCls = isReady
-    ? 'bg-yellow-400'
+    ? 'bg-emerald-400'
     : isChecking
-      ? 'bg-orange-400 animate-live-dot'
+      ? 'bg-amber-400 animate-live-dot'
       : 'bg-rose-400';
 
   if (compact) {
     return (
       <div
         title={`API: ${health.status} | MongoDB: ${health.mongodb} | Redis: ${health.redis}`}
-        className="inline-flex items-center gap-1.5 font-mono text-[11px] text-slate-400"
+        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] ${
+          isReady
+            ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
+            : isChecking
+              ? 'border-amber-500/25 bg-amber-500/10 text-amber-300'
+              : 'border-rose-500/25 bg-rose-500/10 text-rose-300'
+        }`}
       >
         <span className={`w-1.5 h-1.5 rounded-full ${dotCls}`} />
         <span>{isReady ? 'API Ready' : isChecking ? 'Checking' : 'Degraded'}</span>
@@ -64,22 +70,30 @@ export function HealthPill({ compact = false }) {
   }
 
   return (
-    <div className="rounded-lg border border-[#22252B] bg-[#0D0F12] p-2.5 text-[11px] font-mono">
+    <div className="rounded-lg border border-white/[0.08] bg-[#09090b] p-2.5 text-[11px] font-mono">
       <div className="flex items-center justify-between">
-        <span className="text-slate-400">System</span>
-        <span className={`inline-flex items-center gap-1.5 ${isReady ? 'text-yellow-300' : isChecking ? 'text-orange-300' : 'text-rose-300'}`}>
+        <span className="text-zinc-400">System</span>
+        <span
+          className={`inline-flex items-center gap-1.5 ${
+            isReady ? 'text-emerald-300' : isChecking ? 'text-amber-300' : 'text-rose-300'
+          }`}
+        >
           <span className={`w-1.5 h-1.5 rounded-full ${dotCls}`} />
           {health.status}
         </span>
       </div>
-      <div className="mt-1.5 grid grid-cols-2 gap-1.5 text-[10px] text-slate-500">
-        <div className="flex items-center justify-between rounded bg-[#16181D] px-1.5 py-0.5">
-          <span>mongo</span>
-          <span className={health.mongodb === 'up' ? 'text-yellow-400' : 'text-slate-400'}>{health.mongodb}</span>
+      <div className="mt-2 grid grid-cols-2 gap-1.5 text-[10px]">
+        <div className="flex items-center justify-between rounded border border-white/[0.06] bg-[#141417] px-2 py-1">
+          <span className="text-zinc-400">mongo</span>
+          <span className={health.mongodb === 'up' ? 'text-emerald-400' : 'text-rose-400'}>
+            {health.mongodb}
+          </span>
         </div>
-        <div className="flex items-center justify-between rounded bg-[#16181D] px-1.5 py-0.5">
-          <span>redis</span>
-          <span className={health.redis === 'up' ? 'text-yellow-400' : 'text-slate-400'}>{health.redis}</span>
+        <div className="flex items-center justify-between rounded border border-white/[0.06] bg-[#141417] px-2 py-1">
+          <span className="text-zinc-400">redis</span>
+          <span className={health.redis === 'up' ? 'text-emerald-400' : 'text-rose-400'}>
+            {health.redis}
+          </span>
         </div>
       </div>
     </div>

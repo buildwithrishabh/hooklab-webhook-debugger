@@ -2,21 +2,21 @@ import { Loader2 } from 'lucide-react';
 
 const VARIANTS = {
   primary:
-    'bg-[#EAB308] hover:bg-[#FACC15] text-[#0B0C0E] font-semibold border border-[#EAB308] disabled:opacity-50',
+    'bg-[#eab308] hover:bg-[#facc15] active:translate-y-px text-[#09090b] font-semibold border border-[#eab308] hover:border-[#fde047] shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] disabled:opacity-50',
   secondary:
-    'bg-[#16181D] hover:bg-[#1E2128] text-[#F2F4F8] border border-[#2C3038] hover:border-[#3A404B] disabled:opacity-50',
+    'bg-[#141417] hover:bg-[#1c1c20] text-[#f4f4f5] border border-white/10 hover:border-white/20 disabled:opacity-50',
   ghost:
-    'bg-transparent hover:bg-[#16181D] text-[#A1A8B3] hover:text-[#F2F4F8] border border-transparent disabled:opacity-50',
+    'bg-transparent hover:bg-[#1c1c20] text-[#a1a1aa] hover:text-[#f4f4f5] border border-transparent disabled:opacity-50',
   danger:
-    'bg-[#EF4444]/10 hover:bg-[#EF4444]/18 text-[#FCA5A5] border border-[#EF4444]/30 disabled:opacity-50',
+    'bg-rose-500/10 hover:bg-rose-500/18 text-rose-300 border border-rose-500/30 disabled:opacity-50',
   dangerSolid:
-    'bg-[#DC2626] hover:bg-[#EF4444] text-white font-semibold border border-[#DC2626] disabled:opacity-50',
+    'bg-rose-600 hover:bg-rose-500 text-white font-semibold border border-rose-600 disabled:opacity-50',
 };
 
 const SIZES = {
-  xs: 'text-[11px] px-2 py-1 rounded gap-1',
-  sm: 'text-xs px-2.5 py-1.5 rounded gap-1.5',
-  md: 'text-[13px] px-3.5 py-2 rounded gap-2',
+  xs: 'text-[11px] px-2 py-1 rounded-md gap-1 h-7',
+  sm: 'text-xs px-3 py-1.5 rounded-md gap-1.5 h-8',
+  md: 'text-[13px] px-4 py-2 rounded-md gap-2 h-9',
 };
 
 export function Button({
@@ -33,7 +33,7 @@ export function Button({
     <button
       type={type}
       disabled={disabled || loading}
-      className={`inline-flex items-center justify-center font-medium transition-colors duration-150 whitespace-nowrap select-none ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
+      className={`inline-flex items-center justify-center font-medium transition-all duration-150 ease-out whitespace-nowrap select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308] ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
       {...props}
     >
       {loading && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}

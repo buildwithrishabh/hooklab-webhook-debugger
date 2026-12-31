@@ -4,6 +4,7 @@ import {
   Clock,
   RotateCcw,
   Send,
+  Webhook,
   X,
 } from 'lucide-react';
 import {
@@ -77,11 +78,29 @@ export function EventDetailPanel({
 
   if (!event) {
     return (
-      <div className="h-full min-h-[20rem] flex flex-col items-center justify-center rounded-xl border border-dashed border-[#32363F] bg-[#0D0F12]/60 p-8 text-center">
-        <p className="text-sm font-medium text-slate-300">Select an event to inspect</p>
-        <p className="mt-1 text-xs text-slate-500">
-          Use <kbd className="kbd">j</kbd> / <kbd className="kbd">k</kbd> to step through captured webhooks.
+      <div className="h-full min-h-[22rem] flex flex-col items-center justify-center rounded-xl border border-white/[0.08] bg-[#141417]/60 p-8 text-center">
+        <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/[0.1] bg-[#0f0f11] text-zinc-400">
+          <Webhook className="w-5 h-5" />
+        </div>
+        <p className="mt-4 text-sm font-medium text-zinc-200">Select an event to inspect</p>
+        <p className="mt-1 text-xs text-zinc-400 max-w-xs">
+          Inspect headers, raw JSON body, HMAC verification results, timeline, and delivery attempts.
         </p>
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-3 font-mono text-[11px] text-zinc-500">
+          <span className="inline-flex items-center gap-1.5">
+            <kbd className="kbd">j</kbd>
+            <kbd className="kbd">k</kbd>
+            <span>navigate</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <kbd className="kbd">/</kbd>
+            <span>filter</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <kbd className="kbd">?</kbd>
+            <span>shortcuts</span>
+          </span>
+        </div>
       </div>
     );
   }

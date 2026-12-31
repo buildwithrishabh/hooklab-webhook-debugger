@@ -148,12 +148,12 @@ const CAPABILITIES = [
     spec: 'header: x-webhook-signature / custom · max size: 1 MB',
     artifactTitle: 'verify.log',
     artifact: (
-      <div className="font-mono text-[11.5px] leading-[1.7] text-[#A1A8B3]">
-        <div><span className="text-[#7E8694]">algorithm</span>   hmac-sha256 (timingSafeEqual)</div>
-        <div><span className="text-[#7E8694]">header</span>      x-hub-signature-256</div>
-        <div><span className="text-[#7E8694]">secret_hint</span> …9f3a (AES-256-GCM encrypted)</div>
-        <div className="mt-2 border-t border-[#22252B] pt-2 text-[#F2F4F8]">
-          <span className="text-[#EAB308]">PASS</span> signature digest matches raw payload (214 B)
+      <div className="font-mono text-[11.5px] leading-[1.7] text-zinc-400">
+        <div><span className="text-zinc-500">algorithm</span>   hmac-sha256 (timingSafeEqual)</div>
+        <div><span className="text-zinc-500">header</span>      x-hub-signature-256</div>
+        <div><span className="text-zinc-500">secret_hint</span> …9f3a (AES-256-GCM encrypted)</div>
+        <div className="mt-2 border-t border-white/[0.08] pt-2 text-zinc-200">
+          <span className="text-emerald-400 font-semibold">PASS</span> signature digest matches raw payload (214 B)
         </div>
       </div>
     ),
@@ -201,11 +201,11 @@ const CAPABILITIES = [
     spec: 'max 3 tries · keep events 1–90 days',
     artifactTitle: 'delivery.attempts',
     artifact: (
-      <div className="font-mono text-[11.5px] leading-[1.7] text-[#A1A8B3]">
-        <div><span className="text-[#7E8694]">#1</span>  <span className="text-[#FCA5A5]">502</span>  412 ms  backoff 2s</div>
-        <div><span className="text-[#7E8694]">#2</span>  <span className="text-[#FCA5A5]">502</span>  389 ms  backoff 4s</div>
-        <div><span className="text-[#7E8694]">#3</span>  <span className="text-[#EAB308]">200</span>   38 ms  succeeded</div>
-        <div className="mt-2 border-t border-[#22252B] pt-2 text-[#7E8694]">
+      <div className="font-mono text-[11.5px] leading-[1.7] text-zinc-400">
+        <div><span className="text-zinc-500">#1</span>  <span className="text-rose-400">502</span>  412 ms  backoff 2s</div>
+        <div><span className="text-zinc-500">#2</span>  <span className="text-rose-400">502</span>  389 ms  backoff 4s</div>
+        <div><span className="text-zinc-500">#3</span>  <span className="text-emerald-400">200</span>   38 ms  succeeded</div>
+        <div className="mt-2 border-t border-white/[0.08] pt-2 text-zinc-500">
           key: replay-7a91c0-1735568528
         </div>
       </div>
@@ -254,7 +254,7 @@ function SmallCopyBtn({ value, label = 'Copy' }) {
       onClick={onCopy}
       className="inline-flex items-center gap-1.5 rounded border border-[#22252B] bg-[#0B0C0E] px-2 py-1 font-mono text-[11px] text-[#A1A8B3] hover:border-[#32363F] hover:text-[#F2F4F8] transition-colors"
     >
-      {copied ? <Check className="w-3 h-3 text-[#EAB308]" /> : <Copy className="w-3 h-3" />}
+      {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
       <span>{copied ? 'Copied' : label}</span>
     </button>
   );
@@ -291,8 +291,8 @@ export function HomePage() {
       className="min-h-screen bg-[#0B0C0E] text-[#F2F4F8] flex flex-col"
       style={{ fontFamily: '"Inter", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif' }}
     >
-      {/* Top Bar — flat matte, 1px hairline, zero glassmorphism */}
-      <header className="sticky top-0 z-30 border-b border-[#22252B] bg-[#0B0C0E]">
+      {/* Top Bar — subtle translucent backdrop blur */}
+      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#09090b]/85 backdrop-blur-md">
         <div className="mx-auto max-w-[1200px] px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-8">
             <Link to="/" className="flex items-center gap-2 text-[#F2F4F8] shrink-0">
@@ -330,9 +330,13 @@ export function HomePage() {
       </header>
 
       <main className="flex-1">
-        {/* Hero — tight 2-column asymmetric split, zero pill badge, zero glow */}
-        <section className="border-b border-[#22252B]">
-          <div className="mx-auto max-w-[1200px] px-4 sm:px-6 pt-12 pb-10 sm:pt-16 sm:pb-12">
+        {/* Hero — tight 2-column asymmetric split with subtle structural grid */}
+        <section className="relative border-b border-white/[0.08] hero-grid overflow-x-clip">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-[360px] bg-[radial-gradient(ellipse_60%_50%_at_50%_0%,rgba(234,179,8,0.06),transparent_70%)]"
+          />
+          <div className="relative mx-auto max-w-[1200px] px-4 sm:px-6 pt-12 pb-10 sm:pt-16 sm:pb-12">
             <div className="grid lg:grid-cols-12 gap-8 lg:gap-10 items-end">
               <div className="lg:col-span-7 space-y-4">
                 <h1 className="text-[2rem] sm:text-[2.85rem] font-semibold tracking-[-0.03em] leading-[1.08] text-[#F2F4F8]">
@@ -367,9 +371,12 @@ export function HomePage() {
                 <pre className="p-3 font-mono text-[11px] leading-[1.6] text-[#D1D5DB] overflow-x-auto">
                   {QUICK_CURL}
                 </pre>
-                <div className="border-t border-[#22252B] bg-[#0B0C0E] px-3 py-1.5 font-mono text-[11px] flex items-center justify-between gap-2">
-                  <span className="text-[#EAB308]">200 OK</span>
-                  <span className="text-[#7E8694] truncate">{`{"received":true,"eventId":"evt_7a91c04f"}`}</span>
+                <div className="border-t border-white/[0.08] bg-[#09090b] px-3 py-1.5 font-mono text-[11px] flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    200 OK
+                  </span>
+                  <span className="text-zinc-500 truncate">{`{"received":true,"eventId":"evt_7a91c04f"}`}</span>
                 </div>
               </div>
             </div>
@@ -388,8 +395,8 @@ export function HomePage() {
                     <span className="w-2.5 h-2.5 rounded-full bg-[#262A33]" />
                   </div>
                   <span className="hidden sm:inline text-[#262A33]">|</span>
-                  <span className="inline-flex items-center gap-1.5 text-[#EAB308] shrink-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#EAB308] animate-live-dot" />
+                  <span className="inline-flex items-center gap-1.5 text-emerald-400 shrink-0">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-live-dot" />
                     live
                   </span>
                   <span className="text-[#7E8694] truncate">
@@ -447,7 +454,7 @@ export function HomePage() {
                               <span className="inline-flex items-center gap-1.5 truncate">
                                 <span
                                   className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                    ep.ok ? 'bg-[#EAB308]' : 'bg-[#EF4444]'
+                                    ep.ok ? 'bg-emerald-400' : 'bg-rose-400'
                                   }`}
                                 />
                                 <span className="truncate">{ep.label}</span>
@@ -466,7 +473,7 @@ export function HomePage() {
                     </div>
                     <div className="flex justify-between">
                       <span>Avg latency</span>
-                      <span className="text-[#FACC15]">11 ms</span>
+                      <span className="text-emerald-400">11 ms</span>
                     </div>
                   </div>
                 </aside>
@@ -516,7 +523,7 @@ export function HomePage() {
                               <div className="flex items-center gap-2 min-w-0">
                                 <span
                                   className={`font-semibold shrink-0 ${
-                                    ev.method === 'PATCH' ? 'text-[#C4B5FD]' : 'text-[#FACC15]'
+                                    ev.method === 'PATCH' ? 'text-amber-300' : 'text-sky-300'
                                   }`}
                                 >
                                   {ev.method}
@@ -526,8 +533,8 @@ export function HomePage() {
                               <span className="text-[#6B7280] tabular-nums shrink-0">{ev.time}</span>
                             </div>
                             <div className="mt-1 flex items-center justify-between gap-2 font-mono text-[10.5px]">
-                              <span className={`inline-flex items-center gap-1.5 ${ev.sigOk ? 'text-[#A1A8B3]' : 'text-[#FCA5A5]'}`}>
-                                <span className={`w-1.5 h-1.5 rounded-full ${ev.sigOk ? 'bg-[#EAB308]' : 'bg-[#EF4444]'}`} />
+                              <span className={`inline-flex items-center gap-1.5 ${ev.sigOk ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                <span className={`w-1.5 h-1.5 rounded-full ${ev.sigOk ? 'bg-emerald-400' : 'bg-rose-400'}`} />
                                 sig {ev.sigStatus}
                               </span>
                               <span className={ev.valOk ? 'text-[#7E8694]' : 'text-[#FCA5A5]'}>
@@ -546,14 +553,14 @@ export function HomePage() {
                   {/* Metadata summary row */}
                   <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-[#22252B] bg-[#0F1115] px-4 py-2 font-mono text-[11px] tabular-nums">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span className={activeEvent.method === 'PATCH' ? 'text-[#C4B5FD] font-semibold' : 'text-[#FACC15] font-semibold'}>
+                      <span className={activeEvent.method === 'PATCH' ? 'text-amber-300 font-semibold' : 'text-sky-300 font-semibold'}>
                         {activeEvent.method}
                       </span>
-                      <span className="text-[#D1D5DB] truncate">{activeEvent.path}</span>
+                      <span className="text-zinc-300 truncate">{activeEvent.path}</span>
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
-                      <span className="text-[#7E8694]">{activeEvent.latency}</span>
-                      <span className="text-[#FACC15]">{activeEvent.status} OK</span>
+                      <span className="text-zinc-500">{activeEvent.latency}</span>
+                      <span className="text-emerald-400 font-medium">{activeEvent.status} OK</span>
                     </div>
                   </div>
 
@@ -694,8 +701,8 @@ export function HomePage() {
                     {' filter'}
                   </span>
                 </div>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#EAB308]" />
+                <span className="inline-flex items-center gap-1.5 text-emerald-400">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                   <span>ws connected · {activeEvent.bytes}</span>
                 </span>
               </div>
@@ -803,7 +810,7 @@ export function HomePage() {
                       <span className="hidden md:inline text-[#7E8694] ml-auto">→</span>
                     )}
                   </div>
-                  <code className="block font-mono text-[11px] text-[#EAB308]">{step.cmd}</code>
+                  <span className="text-emerald-400">{step.cmd}</span>
                   <p className="text-[13.5px] leading-[1.6] text-[#A1A8B3]">{step.detail}</p>
                 </div>
               ))}

@@ -2,34 +2,47 @@
 
 @theme {
   --font-sans: "Inter", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-mono: "JetBrains Mono", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  --color-bg: #0b0c0e;
-  --color-surface: #111317;
-  --color-surface-raised: #16181d;
-  --color-surface-hover: #1b1e24;
-  --color-border: #22252b;
-  --color-border-strong: #32363f;
-  --color-text: #f2f4f8;
-  --color-text-muted: #a1a8b3;
-  --color-text-subtle: #7e8694;
+  /* 3-tier dark surface elevation */
+  --color-bg: #09090b;
+  --color-surface: #0f0f11;
+  --color-surface-raised: #141417;
+  --color-surface-hover: #1c1c20;
+  --color-border: rgba(255, 255, 255, 0.08);
+  --color-border-strong: rgba(255, 255, 255, 0.14);
+
+  /* Typography */
+  --color-text: #f4f4f5;
+  --color-text-muted: #a1a1aa;
+  --color-text-subtle: #71717a;
+
+  /* Brand primary (reserved exclusively for CTAs, active nav, focus rings, brand mark) */
   --color-accent: #eab308;
   --color-accent-hover: #facc15;
-  --color-danger: #ef4444;
-  --color-warning: #fb923c;
+
+  /* Semantic palette */
+  --color-success: #10b981;
+  --color-success-text: #34d399;
+  --color-warning: #f59e0b;
+  --color-warning-text: #fbbf24;
+  --color-danger: #f43f5e;
+  --color-danger-text: #fda4af;
   --color-info: #38bdf8;
+  --color-info-text: #7dd3fc;
 }
 
 @layer base {
   :root {
     color-scheme: dark;
-    --bg: #0b0c0e;
-    --surface: #111317;
-    --surface-raised: #16181d;
-    --border: #22252b;
-    --border-strong: #32363f;
-    --text: #f2f4f8;
-    --text-muted: #a1a8b3;
+    --bg: #09090b;
+    --surface: #0f0f11;
+    --surface-raised: #141417;
+    --surface-hover: #1c1c20;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.14);
+    --text: #f4f4f5;
+    --text-muted: #a1a1aa;
     --accent: #eab308;
   }
 
@@ -40,6 +53,8 @@
     font-family: var(--font-sans);
     background-color: var(--bg);
     color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   code,
@@ -73,7 +88,7 @@
 /* Crisp dark scrollbars */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #2c3038 transparent;
+  scrollbar-color: #27272a transparent;
 }
 
 *::-webkit-scrollbar {
@@ -86,35 +101,44 @@
 }
 
 *::-webkit-scrollbar-thumb {
-  background-color: #2c3038;
+  background-color: #27272a;
   border-radius: 9999px;
   border: 2px solid transparent;
   background-clip: content-box;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background-color: #3e4450;
+  background-color: #3f3f46;
 }
 
-/* Keyboard hint chip */
+/* Subtle structural grid behind landing hero */
+.hero-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* Tactile raised keyboard hint chip */
 .kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 1.25rem;
-  height: 1.25rem;
+  min-width: 1.3rem;
+  height: 1.3rem;
   padding: 0 0.35rem;
   font-family: var(--font-mono);
   font-size: 0.65rem;
   font-weight: 500;
   line-height: 1;
-  color: #a1a8b3;
-  background-color: #16181d;
-  border: 1px solid #32363f;
+  color: #d4d4d8;
+  background-color: #18181b;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-bottom-width: 2px;
   border-radius: 0.25rem;
 }
 
-/* Subtle pulse for live stream dot */
+/* Subtle pulse ONLY for active real-time states */
 @keyframes live-pulse {
   0%,
   100% {
@@ -123,7 +147,7 @@
   }
   50% {
     opacity: 0.45;
-    transform: scale(0.9);
+    transform: scale(0.88);
   }
 }
 
@@ -131,7 +155,7 @@
   animation: live-pulse 2s ease-in-out infinite;
 }
 
-/* Crisp matte shimmer for layout-matched skeletons */
+/* Matte shimmer for layout-matched skeletons */
 @keyframes shimmer {
   0% {
     background-position: -200% 0;
@@ -144,20 +168,20 @@
 .skeleton {
   background: linear-gradient(
     90deg,
-    #16181d 0%,
-    #1f232b 50%,
-    #16181d 100%
+    #141417 0%,
+    #1c1c20 50%,
+    #141417 100%
   );
   background-size: 200% 100%;
   animation: shimmer 1.6s ease-in-out infinite;
   border-radius: 0.25rem;
 }
 
-/* Subtle flash-in when a new live webhook streams in */
+/* Subtle emerald flash-in when a new live webhook streams in */
 @keyframes row-enter {
   0% {
-    background-color: rgba(234, 179, 8, 0.14);
-    opacity: 0.78;
+    background-color: rgba(16, 185, 129, 0.14);
+    opacity: 0.8;
   }
   100% {
     background-color: transparent;
@@ -169,18 +193,46 @@
   animation: row-enter 1.2s ease-out;
 }
 
-/* Flat utilitarian elevated surface */
+/* Elevated card surface */
 .card-surface {
-  background-color: #111317;
-  border: 1px solid #22252b;
+  background-color: #141417;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Styled dark select control */
+.ui-select {
+  appearance: none;
+  background-color: #0f0f11;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #e4e4e7;
+  border-radius: 0.375rem;
+  padding: 0.375rem 2rem 0.375rem 0.625rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a1a1aa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+  transition: border-color 150ms ease-out, background-color 150ms ease-out;
+}
+
+.ui-select:hover {
+  border-color: rgba(255, 255, 255, 0.18);
+  background-color: #141417;
+}
+
+.ui-select:focus {
+  outline: none;
+  border-color: #eab308;
+  box-shadow: 0 0 0 1px rgba(234, 179, 8, 0.4);
 }
 
 /* JSON syntax highlighting */
 .json-key {
-  color: #93c5fd;
+  color: #7dd3fc;
 }
 .json-string {
-  color: #fde047;
+  color: #6ee7b7;
 }
 .json-number {
   color: #fdba74;
@@ -189,7 +241,7 @@
   color: #c4b5fd;
 }
 .json-null {
-  color: #94a3b8;
+  color: #a1a1aa;
 }
 
 @media (prefers-reduced-motion: reduce) {

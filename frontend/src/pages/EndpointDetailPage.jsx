@@ -570,19 +570,19 @@ export function EndpointDetailPage() {
         )}
 
         {/* Endpoint URL Bar & Tabs */}
-        <div className="rounded-xl border border-[#22252B] bg-[#111317] px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="rounded-xl border border-white/[0.08] bg-[#141417] px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0 flex-wrap">
-            <span className="rounded border border-yellow-500/30 bg-yellow-500/12 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-yellow-300 shrink-0">
+            <span className="rounded border border-sky-500/25 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-sky-300 shrink-0">
               ANY
             </span>
-            <code className="font-mono text-xs text-slate-200 truncate max-w-full sm:max-w-xl select-all">
+            <code className="font-mono text-xs text-zinc-200 truncate max-w-full sm:max-w-xl select-all">
               {endpoint.webhookUrl}
             </code>
             <CopyButton value={endpoint.webhookUrl} size="xs" label="Copy URL" successMessage="Webhook URL copied" />
             <CopyButton value={curlSnippet} size="xs" label="cURL" successMessage="Test cURL copied" />
           </div>
 
-          <div className="inline-flex rounded-lg border border-[#22252B] bg-[#0B0C0E] p-0.5 text-xs font-medium self-start lg:self-auto shrink-0">
+          <div className="inline-flex rounded-lg border border-white/[0.08] bg-[#09090b] p-0.5 text-xs font-medium self-start lg:self-auto shrink-0">
             {[
               { id: 'events', label: `Events (${eventsMeta.total})` },
               { id: 'deliveries', label: 'Deliveries' },
@@ -592,10 +592,10 @@ export function EndpointDetailPage() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`rounded-md px-3 py-1 transition-colors whitespace-nowrap ${
+                className={`rounded-md px-3 py-1 transition-colors duration-150 whitespace-nowrap ${
                   activeTab === tab.id
-                    ? 'bg-[#1F232B] text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-[#1c1c20] text-zinc-100'
+                    : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
                 {tab.label}
@@ -618,7 +618,7 @@ export function EndpointDetailPage() {
                   onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value, page: 1 }))}
                   placeholder="Search body or path… (press /)"
                   aria-label="Search events"
-                  className="w-full rounded-lg border border-[#32363F] bg-[#111317] pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-yellow-500 focus:outline-none"
+                  className="w-full rounded-md border border-white/[0.1] bg-[#0f0f11] pl-8 pr-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#eab308] focus:outline-none transition-colors"
                 />
               </div>
 
@@ -626,7 +626,7 @@ export function EndpointDetailPage() {
                 value={filters.method}
                 onChange={(e) => setFilters((f) => ({ ...f, method: e.target.value, page: 1 }))}
                 aria-label="Filter by HTTP method"
-                className="rounded-lg border border-[#32363F] bg-[#111317] px-2.5 py-1.5 font-mono text-xs text-slate-200 focus:border-yellow-500 focus:outline-none"
+                className="ui-select"
               >
                 {METHODS.map((m) => (
                   <option key={m || 'all'} value={m}>
@@ -639,7 +639,7 @@ export function EndpointDetailPage() {
                 value={filters.signatureStatus}
                 onChange={(e) => setFilters((f) => ({ ...f, signatureStatus: e.target.value, page: 1 }))}
                 aria-label="Filter by signature status"
-                className="rounded-lg border border-[#32363F] bg-[#111317] px-2.5 py-1.5 font-mono text-xs text-slate-200 focus:border-yellow-500 focus:outline-none"
+                className="ui-select"
               >
                 {SIG_STATUSES.map((s) => (
                   <option key={s || 'all'} value={s}>
@@ -652,7 +652,7 @@ export function EndpointDetailPage() {
                 value={filters.validationStatus}
                 onChange={(e) => setFilters((f) => ({ ...f, validationStatus: e.target.value, page: 1 }))}
                 aria-label="Filter by validation status"
-                className="rounded-lg border border-[#32363F] bg-[#111317] px-2.5 py-1.5 font-mono text-xs text-slate-200 focus:border-yellow-500 focus:outline-none"
+                className="ui-select"
               >
                 {VAL_STATUSES.map((s) => (
                   <option key={s || 'all'} value={s}>
@@ -842,7 +842,7 @@ export function EndpointDetailPage() {
                     setDeliveriesMeta((prev) => ({ ...prev, page: 1 }));
                   }}
                   aria-label="Filter deliveries by status"
-                  className="rounded-lg border border-[#32363F] bg-[#111317] px-2.5 py-1.5 font-mono text-xs text-slate-200 focus:border-yellow-500 focus:outline-none"
+                  className="ui-select"
                 >
                   {DELIVERY_STATUSES.map((s) => (
                     <option key={s || 'all'} value={s}>
@@ -869,46 +869,64 @@ export function EndpointDetailPage() {
                 description="Select any captured event and click Replay to forward it to a staging or local destination."
               />
             ) : (
-              <div className="rounded-xl border border-[#22252B] bg-[#111317] overflow-x-auto">
+              <div className="rounded-xl border border-white/[0.08] bg-[#141417] overflow-x-auto">
                 <table className="w-full text-left border-collapse min-w-[680px]">
                   <thead>
-                    <tr className="border-b border-[#22252B] bg-[#14161B] font-mono text-[11px] uppercase tracking-wider text-slate-400">
+                    <tr className="border-b border-white/[0.08] bg-[#0f0f11] font-mono text-[11px] uppercase tracking-wider text-zinc-500">
                       <th className="px-4 py-2.5 font-medium">Status</th>
                       <th className="px-4 py-2.5 font-medium">Event</th>
                       <th className="px-4 py-2.5 font-medium">Target URL</th>
                       <th className="px-4 py-2.5 font-medium">Code</th>
-                      <th className="px-4 py-2.5 font-medium">Latency</th>
-                      <th className="px-4 py-2.5 font-medium">Attempts</th>
-                      <th className="px-4 py-2.5 font-medium">Queued</th>
+                      <th className="px-4 py-2.5 font-medium text-right">Latency</th>
+                      <th className="px-4 py-2.5 font-medium text-right">Attempts</th>
+                      <th className="px-4 py-2.5 font-medium text-right">Queued</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#22252B] font-mono text-xs">
+                  <tbody className="divide-y divide-white/[0.06] font-mono text-xs">
                     {deliveries.map((d) => (
-                      <tr key={d.id} className="hover:bg-[#16181D]">
-                        <td className="px-4 py-2.5">
+                      <tr key={d.id} className="hover:bg-[#1c1c20]/60 transition-colors">
+                        <td className="px-4 py-3">
                           <DeliveryStatusBadge status={d.status} />
                         </td>
-                        <td className="px-4 py-2.5 text-slate-300">
+                        <td className="px-4 py-3 text-zinc-300 tabular-nums">
                           <button
                             type="button"
                             onClick={() => {
                               setActiveTab('events');
                               openEventDetail(d.eventId);
                             }}
-                            className="hover:text-yellow-300 underline decoration-dotted underline-offset-2"
+                            className="hover:text-[#facc15] underline decoration-dotted underline-offset-2 transition-colors"
                           >
                             #{shortId(d.eventId, 8)}
                           </button>
                         </td>
-                        <td className="px-4 py-2.5 text-slate-300 max-w-xs truncate">{d.targetUrl}</td>
-                        <td className="px-4 py-2.5 tabular-nums text-slate-200">{d.lastStatusCode ?? '—'}</td>
-                        <td className="px-4 py-2.5 tabular-nums text-slate-400">
+                        <td title={d.targetUrl} className="px-4 py-3 text-zinc-300 max-w-xs truncate">
+                          {d.targetUrl}
+                        </td>
+                        <td className="px-4 py-3 tabular-nums">
+                          {d.lastStatusCode != null ? (
+                            <span
+                              className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-medium ${
+                                d.lastStatusCode >= 200 && d.lastStatusCode < 300
+                                  ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
+                                  : d.lastStatusCode >= 400
+                                    ? 'border-rose-500/25 bg-rose-500/10 text-rose-300'
+                                    : 'border-amber-500/25 bg-amber-500/10 text-amber-300'
+                              }`}
+                            >
+                              {d.lastStatusCode}
+                            </span>
+                          ) : (
+                            <span className="text-zinc-500">—</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums text-zinc-300">
                           {formatDuration(d.lastDurationMs)}
                         </td>
-                        <td className="px-4 py-2.5 tabular-nums text-slate-400">
+                        <td className="px-4 py-3 text-right tabular-nums text-zinc-400">
                           {d.attemptCount}/{d.maxAttempts}
                         </td>
-                        <td className="px-4 py-2.5 tabular-nums text-slate-500 whitespace-nowrap">
+                        <td className="px-4 py-3 text-right tabular-nums text-zinc-500 whitespace-nowrap">
                           {formatDateTime(d.createdAt)}
                         </td>
                       </tr>
@@ -951,12 +969,12 @@ export function EndpointDetailPage() {
 
         {/* SETTINGS TAB */}
         {activeTab === 'settings' && (
-          <div className="max-w-3xl space-y-4">
-            <div className="rounded-xl border border-[#22252B] bg-[#111317] p-5 space-y-4">
+          <div className="mx-auto max-w-4xl space-y-4">
+            <div className="rounded-xl border border-white/[0.08] bg-[#141417] p-5 space-y-4">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h2 className="text-sm font-semibold text-white">Endpoint settings</h2>
-                  <p className="mt-0.5 text-xs text-slate-400">
+                  <h2 className="text-sm font-semibold text-zinc-100">Endpoint settings</h2>
+                  <p className="mt-0.5 text-xs text-zinc-400">
                     Set the replay URL, signature header, how long to keep events, and data check rules.
                   </p>
                 </div>
@@ -967,39 +985,51 @@ export function EndpointDetailPage() {
               </div>
 
               <dl className="grid sm:grid-cols-2 gap-3 text-xs font-mono">
-                <div className="rounded-lg border border-[#22252B] bg-[#0B0C0E] p-3">
-                  <dt className="text-slate-500 text-[10px] uppercase">Slug</dt>
-                  <dd className="mt-1 text-slate-200">{endpoint.slug}</dd>
+                <div className="rounded-lg border border-white/[0.08] bg-[#09090b] p-3 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <dt className="text-zinc-500 text-[10px] uppercase tracking-wider">Slug</dt>
+                    <dd className="mt-1 text-zinc-200 truncate">{endpoint.slug}</dd>
+                  </div>
+                  <CopyButton value={endpoint.slug} size="xs" successMessage="Slug copied" />
                 </div>
-                <div className="rounded-lg border border-[#22252B] bg-[#0B0C0E] p-3">
-                  <dt className="text-slate-500 text-[10px] uppercase">Keep events for</dt>
-                  <dd className="mt-1 text-slate-200">{endpoint.retentionDays ?? 30} days</dd>
+                <div className="rounded-lg border border-white/[0.08] bg-[#09090b] p-3">
+                  <dt className="text-zinc-500 text-[10px] uppercase tracking-wider">Keep events for</dt>
+                  <dd className="mt-1 text-zinc-200 tabular-nums">{endpoint.retentionDays ?? 30} days</dd>
                 </div>
-                <div className="rounded-lg border border-[#22252B] bg-[#0B0C0E] p-3 sm:col-span-2">
-                  <dt className="text-slate-500 text-[10px] uppercase">Default Replay URL</dt>
-                  <dd className="mt-1 text-slate-200 break-all">
-                    {endpoint.destinationUrl || 'Not configured'}
+                <div className="rounded-lg border border-white/[0.08] bg-[#09090b] p-3 sm:col-span-2 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <dt className="text-zinc-500 text-[10px] uppercase tracking-wider">Default Replay URL</dt>
+                    <dd className="mt-1 text-zinc-200 break-all">
+                      {endpoint.destinationUrl || 'Not configured'}
+                    </dd>
+                  </div>
+                  {endpoint.destinationUrl && (
+                    <CopyButton value={endpoint.destinationUrl} size="xs" successMessage="Replay URL copied" />
+                  )}
+                </div>
+                <div className="rounded-lg border border-white/[0.08] bg-[#09090b] p-3">
+                  <dt className="text-zinc-500 text-[10px] uppercase tracking-wider">Verify Signature</dt>
+                  <dd className="mt-1">
+                    {endpoint.signatureConfig?.enabled ? (
+                      <span className="text-emerald-400">
+                        Enabled ({endpoint.signatureConfig.headerName})
+                      </span>
+                    ) : (
+                      <span className="text-zinc-400">Disabled</span>
+                    )}
                   </dd>
                 </div>
-                <div className="rounded-lg border border-[#22252B] bg-[#0B0C0E] p-3">
-                  <dt className="text-slate-500 text-[10px] uppercase">Verify Signature</dt>
-                  <dd className="mt-1 text-slate-200">
-                    {endpoint.signatureConfig?.enabled
-                      ? `Enabled (${endpoint.signatureConfig.headerName})`
-                      : 'Disabled'}
-                  </dd>
-                </div>
-                <div className="rounded-lg border border-[#22252B] bg-[#0B0C0E] p-3">
-                  <dt className="text-slate-500 text-[10px] uppercase">Secret Hint</dt>
-                  <dd className="mt-1 text-slate-200">{endpoint.signatureConfig?.secretHint || '—'}</dd>
+                <div className="rounded-lg border border-white/[0.08] bg-[#09090b] p-3">
+                  <dt className="text-zinc-500 text-[10px] uppercase tracking-wider">Secret Hint</dt>
+                  <dd className="mt-1 text-zinc-200 tabular-nums">{endpoint.signatureConfig?.secretHint || '—'}</dd>
                 </div>
               </dl>
             </div>
 
-            <div className="rounded-xl border border-[#22252B] bg-[#111317] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="rounded-xl border border-white/[0.08] bg-[#141417] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h3 className="text-sm font-semibold text-white">Replace signing secret</h3>
-                <p className="mt-0.5 text-xs text-slate-400">
+                <h3 className="text-sm font-semibold text-zinc-100">Replace signing secret</h3>
+                <p className="mt-0.5 text-xs text-zinc-400">
                   Stops accepting the old secret right away and shows the new secret once.
                 </p>
               </div>
@@ -1009,7 +1039,7 @@ export function EndpointDetailPage() {
               </Button>
             </div>
 
-            <div className="rounded-xl border border-rose-500/30 bg-[#170e10] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="rounded-xl border border-rose-500/30 bg-rose-950/20 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h3 className="text-sm font-semibold text-rose-200">Delete endpoint</h3>
                 <p className="mt-0.5 text-xs text-rose-200/70">
