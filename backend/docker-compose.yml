@@ -29,6 +29,10 @@ services:
       start_period: 5s
 
   api:
+    env_file:
+      - ./.env
+    environment:
+      NODE_ENV: production
     build:
       context: .
       dockerfile: Dockerfile
@@ -36,28 +40,6 @@ services:
     restart: unless-stopped
     ports:
       - "${PORT:-4000}:4000"
-    environment:
-      NODE_ENV: ${NODE_ENV:-production}
-      HOST: 0.0.0.0
-      PORT: 4000
-      LOG_LEVEL: ${LOG_LEVEL:-info}
-      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
-      MONGO_URI: ${MONGO_URI:-mongodb://mongo:27017/hooklab}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
-      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-hooklab-local-docker-jwt-secret-change-me-32chars}
-      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
-      REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-7}
-      COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-lax}
-      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:4000}
-      SECRET_ENCRYPTION_KEY: ${SECRET_ENCRYPTION_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
-      STANDARD_BODY_LIMIT: ${STANDARD_BODY_LIMIT:-100kb}
-      MAX_WEBHOOK_BODY_BYTES: ${MAX_WEBHOOK_BODY_BYTES:-1048576}
-      SHUTDOWN_TIMEOUT_MS: ${SHUTDOWN_TIMEOUT_MS:-15000}
-      ALLOW_LOCAL_REPLAY_TARGETS: ${ALLOW_LOCAL_REPLAY_TARGETS:-false}
-      RATE_LIMIT_AUTH_MAX: ${RATE_LIMIT_AUTH_MAX:-10}
-      RATE_LIMIT_API_MAX: ${RATE_LIMIT_API_MAX:-120}
-      RATE_LIMIT_REPLAY_MAX: ${RATE_LIMIT_REPLAY_MAX:-30}
-      RATE_LIMIT_INGEST_MAX: ${RATE_LIMIT_INGEST_MAX:-120}
     depends_on:
       mongo:
         condition: service_healthy
@@ -71,23 +53,16 @@ services:
       start_period: 20s
 
   worker:
+    env_file:
+      - ./.env
+    environment:
+      NODE_ENV: production
     build:
       context: .
       dockerfile: Dockerfile
     image: hooklab-backend:latest
     restart: unless-stopped
     command: ["node", "src/worker.js"]
-    environment:
-      NODE_ENV: ${NODE_ENV:-production}
-      LOG_LEVEL: ${LOG_LEVEL:-info}
-      MONGO_URI: ${MONGO_URI:-mongodb://mongo:27017/hooklab}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
-      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-hooklab-local-docker-jwt-secret-change-me-32chars}
-      SECRET_ENCRYPTION_KEY: ${SECRET_ENCRYPTION_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
-      ALLOW_LOCAL_REPLAY_TARGETS: ${ALLOW_LOCAL_REPLAY_TARGETS:-false}
-      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-5}
-      DELIVERY_TIMEOUT_MS: ${DELIVERY_TIMEOUT_MS:-10000}
-      SHUTDOWN_TIMEOUT_MS: ${SHUTDOWN_TIMEOUT_MS:-15000}
     depends_on:
       mongo:
         condition: service_healthy
