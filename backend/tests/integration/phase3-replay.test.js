@@ -218,6 +218,12 @@ vi.mock('../../src/modules/deliveries/delivery.model.js', () => ({
       return doc;
     },
     findById: (id) => query(stores.deliveries.get(String(id)) ?? null),
+    findByIdAndDelete: (id) => {
+      const key = String(id);
+      const doc = stores.deliveries.get(key) ?? null;
+      if (doc) stores.deliveries.delete(key);
+      return query(doc);
+    },
     findByIdAndUpdate: (id, update) => {
       const d = stores.deliveries.get(String(id));
       return query(d ? applyUpdate(d, update) : null);
@@ -258,6 +264,7 @@ const testEnv = vi.hoisted(() => ({
 const queueSpies = vi.hoisted(() => ({
   enqueuedDeliveries: [],
   enqueuedCleanups: [],
+  enqueueError: null,
 }));
 
 const emitted = vi.hoisted(() => []);
@@ -276,6 +283,9 @@ vi.mock('../../src/modules/endpoints/endpoint.cache.js', () => ({
 
 vi.mock('../../src/queues/queues.js', () => ({
   enqueueDelivery: async (payload) => {
+    if (queueSpies.enqueueError) {
+      throw queueSpies.enqueueError;
+    }
     queueSpies.enqueuedDeliveries.push(payload);
     return `delivery-${payload.deliveryId}`;
   },
@@ -349,6 +359,7 @@ beforeEach(() => {
   stores.timelines.length = 0;
   queueSpies.enqueuedDeliveries.length = 0;
   queueSpies.enqueuedCleanups.length = 0;
+  queueSpies.enqueueError = null;
   emitted.length = 0;
   vi.unstubAllGlobals();
 });
@@ -418,6 +429,30 @@ describe('Phase 3 — Replay enqueue, idempotency, SSRF & delivery APIs', () => 
       .set('Authorization', `Bearer ${token}`);
     expect(del.status).toBe(200);
     expect(enqueuedCleanups).toHaveLength(1);
+  });
+
+  it('rolls back delivery record when enqueueDelivery fails so Idempotency-Key can be retried', async () => {
+    const { app, enqueuedDeliveries } = createTestHarness();
+    const { token, eventId } = await seedOwnerEndpointAndEvent(app, 'rollback@example.com');
+
+    queueSpies.enqueueError = new Error('Redis unavailable');
+    const failedRes = await request(app)
+      .post(`/api/v1/events/${eventId}/replays`)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', 'retry-after-enqueue-failure')
+      .send({});
+    expect(failedRes.status).toBe(500);
+    expect(stores.deliveries.size).toBe(0);
+
+    queueSpies.enqueueError = null;
+    const retryRes = await request(app)
+      .post(`/api/v1/events/${eventId}/replays`)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', 'retry-after-enqueue-failure')
+      .send({});
+    expect(retryRes.status).toBe(202);
+    expect(stores.deliveries.size).toBe(1);
+    expect(enqueuedDeliveries).toHaveLength(1);
   });
 });
 

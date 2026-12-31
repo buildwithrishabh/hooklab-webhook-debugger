@@ -168,6 +168,18 @@ vi.mock('../../src/queues/queues.js', () => ({
   enqueueCleanup: async () => 'cleanup-noop',
 }));
 
+vi.mock('../../src/lib/ssrfGuard.js', async () => {
+  const actual = await vi.importActual('../../src/lib/ssrfGuard.js');
+  return {
+    ...actual,
+    validateReplayUrl: (url, opts) =>
+      actual.validateReplayUrl(url, {
+        ...opts,
+        lookup: async () => [{ address: '93.184.216.34', family: 4 }],
+      }),
+  };
+});
+
 import { app } from '../../src/app.js';
 
 function createTestHarness() {
@@ -380,5 +392,42 @@ describe('Phase 1 — Endpoints CRUD, ownership isolation & secret redaction', (
       .set('Authorization', `Bearer ${tokenA}`);
     expect(del.status).toBe(200);
     expect(invalidatedSlugs.filter((s) => s === slug).length).toBe(3);
+  });
+
+  it('rejects SSRF destinationUrl on endpoint create and update', async () => {
+    const { app } = createTestHarness();
+
+    const user = await request(app).post('/api/v1/auth/register').send({
+      name: 'SSRF Tester',
+      email: 'ssrf@example.com',
+      password: 'StrongPassword!123',
+    });
+    const token = user.body.data.accessToken;
+
+    const blockedCreate = await request(app)
+      .post('/api/v1/endpoints')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        name: 'Bad Endpoint',
+        destinationUrl: 'http://169.254.169.254/latest/meta-data/',
+      });
+    expect(blockedCreate.status).toBe(400);
+    expect(blockedCreate.body.error.code).toBe('SSRF_BLOCKED');
+
+    const okCreate = await request(app)
+      .post('/api/v1/endpoints')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        name: 'Good Endpoint',
+        destinationUrl: 'https://staging.example.com/webhooks/good',
+      });
+    expect(okCreate.status).toBe(201);
+
+    const blockedUpdate = await request(app)
+      .patch(`/api/v1/endpoints/${okCreate.body.data.endpoint.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ destinationUrl: 'http://127.0.0.1:8080/internal' });
+    expect(blockedUpdate.status).toBe(400);
+    expect(blockedUpdate.body.error.code).toBe('SSRF_BLOCKED');
   });
 });

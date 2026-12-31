@@ -93,7 +93,11 @@ export const listEvents = async (req, res, next) => {
 
       if (search) {
         const pattern = new RegExp(escapeRegex(search), 'i');
-        filter.$or = [{ rawBody: pattern }, { path: pattern }];
+        const orConditions = [{ rawBody: pattern }, { path: pattern }];
+        if (/^[0-9a-fA-F]{24}$/.test(search.trim())) {
+          orConditions.push({ _id: search.trim() });
+        }
+        filter.$or = orConditions;
       }
 
       const skip = (page - 1) * limit;

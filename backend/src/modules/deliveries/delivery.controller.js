@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import mongoose from 'mongoose';
 import { getEnv } from '../../config/env.js';
 import { createError } from '../../lib/errors.js';
 import { validateReplayUrl } from '../../lib/ssrfGuard.js';
@@ -119,12 +120,19 @@ export const replayEvent = async (req, res, next) => {
       }
 
       const deliveryId = String(delivery.id ?? delivery._id);
-      const bullJobId = await enqueueDelivery({
-        deliveryId,
-        eventId: String(event._id ?? event.id),
-        endpointId: String(endpoint._id ?? endpoint.id),
-        targetUrl,
-      });
+      let bullJobId;
+      try {
+        bullJobId = await enqueueDelivery({
+          deliveryId,
+          eventId: String(event._id ?? event.id),
+          endpointId: String(endpoint._id ?? endpoint.id),
+          targetUrl,
+        });
+      } catch (enqueueErr) {
+        // Roll back the queued delivery record so the idempotency key can be retried cleanly
+        await Delivery.findByIdAndDelete(deliveryId).exec().catch(() => {});
+        throw enqueueErr;
+      }
 
       if (bullJobId) {
         await Delivery.findByIdAndUpdate(deliveryId, {
@@ -265,25 +273,34 @@ export const replayFailedDeliveries = async (req, res, next) => {
       allowLocalTargets: env.ALLOW_LOCAL_REPLAY_TARGETS,
     });
 
-    const failedDeliveries = await Delivery.find({
-      endpointId,
-      ownerId: req.user.id,
-      status: 'failed',
-    })
-      .sort({ createdAt: -1 })
-      .limit(limit * 2)
-      .exec();
+    // Aggregate unique failed eventIds directly so repeated failures on one event cannot starve the batch limit
+    const endpointObjectId = mongoose.Types.ObjectId.isValid(endpointId)
+      ? new mongoose.Types.ObjectId(endpointId)
+      : endpointId;
+    const ownerObjectId = mongoose.Types.ObjectId.isValid(req.user.id)
+      ? new mongoose.Types.ObjectId(req.user.id)
+      : req.user.id;
 
-    // Deduplicate by eventId so the same event is not replayed twice in one batch
-    const uniqueEventIds = [];
-    const seen = new Set();
-    for (const item of failedDeliveries) {
-      const evId = String(item.eventId);
-      if (seen.has(evId)) continue;
-      seen.add(evId);
-      uniqueEventIds.push(evId);
-      if (uniqueEventIds.length >= limit) break;
-    }
+    const failedGroups = await Delivery.aggregate([
+      {
+        $match: {
+          endpointId: endpointObjectId,
+          ownerId: ownerObjectId,
+          status: 'failed',
+        },
+      },
+      { $sort: { createdAt: -1 } },
+      {
+        $group: {
+          _id: '$eventId',
+          latestFailedAt: { $first: '$createdAt' },
+        },
+      },
+      { $sort: { latestFailedAt: -1 } },
+      { $limit: limit },
+    ]).exec();
+
+    const uniqueEventIds = failedGroups.map((group) => String(group._id));
 
     const now = new Date();
     const retentionDays = endpoint.retentionDays ?? 30;
@@ -317,12 +334,18 @@ export const replayFailedDeliveries = async (req, res, next) => {
       });
 
       const deliveryId = String(delivery.id ?? delivery._id);
-      const bullJobId = await enqueueDelivery({
-        deliveryId,
-        eventId: String(event._id ?? event.id),
-        endpointId: String(endpoint._id ?? endpoint.id),
-        targetUrl,
-      });
+      let bullJobId;
+      try {
+        bullJobId = await enqueueDelivery({
+          deliveryId,
+          eventId: String(event._id ?? event.id),
+          endpointId: String(endpoint._id ?? endpoint.id),
+          targetUrl,
+        });
+      } catch (enqueueErr) {
+        await Delivery.findByIdAndDelete(deliveryId).exec().catch(() => {});
+        throw enqueueErr;
+      }
 
       if (bullJobId) {
         await Delivery.findByIdAndUpdate(deliveryId, {

@@ -22,11 +22,12 @@ function serializeUser(user) {
 // Refresh cookie scoped to /api/v1/auth; HttpOnly blocks JS access
 function getRefreshCookieOptions() {
   const env = getEnv();
+  const sameSite = env.COOKIE_SAME_SITE || 'lax';
   const isProduction = env.NODE_ENV === 'production';
   return {
     httpOnly: true,
-    secure: isProduction,
-    sameSite: 'lax',
+    secure: isProduction || sameSite === 'none',
+    sameSite,
     maxAge: env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000,
     path: '/api/v1/auth',
   };
@@ -35,11 +36,12 @@ function getRefreshCookieOptions() {
 // Must match set-cookie attributes (path/sameSite/secure) to clear properly
 function getClearCookieOptions() {
   const env = getEnv();
+  const sameSite = env.COOKIE_SAME_SITE || 'lax';
   const isProduction = env.NODE_ENV === 'production';
   return {
     httpOnly: true,
-    secure: isProduction,
-    sameSite: 'lax',
+    secure: isProduction || sameSite === 'none',
+    sameSite,
     path: '/api/v1/auth',
   };
 }

@@ -28,6 +28,7 @@ export function rawBodyCapture(req, _res, next) {
     if (totalBytes > maxBytes) {
       aborted = true;
       chunks.length = 0;
+      req.resume();
       return next(
         createError.payloadTooLarge(
           `Webhook payload exceeds maximum size of ${maxBytes} bytes`

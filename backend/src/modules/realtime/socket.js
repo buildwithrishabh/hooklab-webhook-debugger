@@ -1,6 +1,12 @@
 import { Server } from 'socket.io';
+import { createAdapter } from '@socket.io/redis-adapter';
 import { getEnv } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
+import {
+  connectRedis,
+  createRedisConnection,
+  disconnectRedis,
+} from '../../config/redis.js';
 import { verifyAccessToken } from '../../lib/jwt.js';
 import { User } from '../auth/user.model.js';
 import { Endpoint } from '../endpoints/endpoint.model.js';
@@ -9,6 +15,8 @@ const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
 
 let io = null;
 let ws = null;
+let adapterPubClient = null;
+let adapterSubClient = null;
 
 export function initRealtimeServer(httpServer) {
   const env = getEnv();
@@ -101,6 +109,23 @@ export function initRealtimeServer(httpServer) {
   return { io, ws };
 }
 
+export async function attachRedisAdapter() {
+  if (!io || adapterPubClient || adapterSubClient) {
+    return;
+  }
+
+  const pubClient = createRedisConnection();
+  const subClient = pubClient.duplicate();
+  subClient.on('error', (error) => logger.error({ err: error }, 'Redis adapter sub error'));
+
+  await Promise.all([connectRedis(pubClient), connectRedis(subClient)]);
+
+  io.adapter(createAdapter(pubClient, subClient));
+  adapterPubClient = pubClient;
+  adapterSubClient = subClient;
+  logger.info('Socket.IO Redis adapter attached');
+}
+
 export function emitWebhookReceived(endpointId, eventSummary) {
   ws?.to(`endpoint:${endpointId}`).emit('webhook:received', eventSummary);
 }
@@ -109,14 +134,23 @@ export function emitDeliveryUpdated(endpointId, deliverySummary) {
   ws?.to(`endpoint:${endpointId}`).emit('delivery:updated', deliverySummary);
 }
 
-export function closeRealtimeServer() {
-  if (!io) {
-    return Promise.resolve();
+export async function closeRealtimeServer() {
+  const pub = adapterPubClient;
+  const sub = adapterSubClient;
+  adapterPubClient = null;
+  adapterSubClient = null;
+
+  if (io) {
+    const serverToClose = io;
+    io = null;
+    ws = null;
+    await new Promise((resolve) => {
+      serverToClose.close(() => resolve());
+    });
   }
-  const serverToClose = io;
-  io = null;
-  ws = null;
-  return new Promise((resolve) => {
-    serverToClose.close(() => resolve());
-  });
+
+  await Promise.allSettled([
+    pub ? disconnectRedis(pub) : Promise.resolve(),
+    sub ? disconnectRedis(sub) : Promise.resolve(),
+  ]);
 }

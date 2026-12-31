@@ -6,6 +6,7 @@ import {
 } from '../../lib/crypto.js';
 import { generateEndpointSlug } from '../../lib/slug.js';
 import { createError } from '../../lib/errors.js';
+import { validateReplayUrl } from '../../lib/ssrfGuard.js';
 import { enqueueCleanup } from '../../queues/queues.js';
 import { endpointCache } from './endpoint.cache.js';
 import { Endpoint } from './endpoint.model.js';
@@ -55,6 +56,12 @@ export const createEndpoint = async (req, res, next) => {
         retentionDays = 30,
       } = req.body;
 
+      const validatedDestinationUrl = destinationUrl
+        ? await validateReplayUrl(destinationUrl, {
+            allowLocalTargets: env.ALLOW_LOCAL_REPLAY_TARGETS,
+          })
+        : null;
+
       // Webhook URL ke liye unique slug bana rahe hain
       const slug = generateEndpointSlug();
 
@@ -70,7 +77,7 @@ export const createEndpoint = async (req, res, next) => {
         description,
         slug,
         isEnabled: true,
-        destinationUrl,
+        destinationUrl: validatedDestinationUrl,
         signatureConfig: {
           enabled: Boolean(signatureConfig.enabled),
           // Header name ko lowercase kar rahe hain taaki match karne mein problem na ho
@@ -165,7 +172,13 @@ export const updateEndpoint = async (req, res, next) => {
 
       if (name !== undefined) update.name = name.trim();
       if (description !== undefined) update.description = description;
-      if (destinationUrl !== undefined) update.destinationUrl = destinationUrl;
+      if (destinationUrl !== undefined) {
+        update.destinationUrl = destinationUrl
+          ? await validateReplayUrl(destinationUrl, {
+              allowLocalTargets: env.ALLOW_LOCAL_REPLAY_TARGETS,
+            })
+          : null;
+      }
       if (isEnabled !== undefined) update.isEnabled = isEnabled;
       if (validationRules !== undefined) update.validationRules = validationRules;
       if (retentionDays !== undefined) update.retentionDays = retentionDays;

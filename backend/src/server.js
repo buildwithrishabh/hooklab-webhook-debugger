@@ -5,6 +5,7 @@ import { connectMongo, disconnectMongo } from './config/mongo.js';
 import { connectRedis, disconnectRedis } from './config/redis.js';
 import { app } from './app.js';
 import {
+  attachRedisAdapter,
   closeRealtimeServer,
   initRealtimeServer,
 } from './modules/realtime/socket.js';
@@ -18,9 +19,10 @@ async function startServer() {
   await connectMongo();
   await connectRedis();
 
-  // 3. Create HTTP server and attach Socket.IO
+  // 3. Create HTTP server and attach Socket.IO + Redis adapter for cross-process worker events
   const server = http.createServer(app);
   initRealtimeServer(server);
+  await attachRedisAdapter();
   server.listen(env.PORT, env.HOST, () => {
     logger.info(`Server running on http://${env.HOST}:${env.PORT}`);
   });

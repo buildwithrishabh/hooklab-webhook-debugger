@@ -26,6 +26,7 @@ const envSchema = z.object({
     .min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
   JWT_ACCESS_EXPIRES_IN: z.string().min(1).default('15m'),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(7),
+  COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
   PUBLIC_BASE_URL: z.string().url().default('http://localhost:4000'),
   SECRET_ENCRYPTION_KEY: z
     .string()
@@ -42,6 +43,10 @@ const envSchema = z.object({
     .transform((value) => value === 'true'),
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(5),
   DELIVERY_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).default(10_000),
+  RATE_LIMIT_AUTH_MAX: z.coerce.number().int().min(1).default(10),
+  RATE_LIMIT_API_MAX: z.coerce.number().int().min(1).default(120),
+  RATE_LIMIT_REPLAY_MAX: z.coerce.number().int().min(1).default(30),
+  RATE_LIMIT_INGEST_MAX: z.coerce.number().int().min(1).default(120),
 });
 
 // ================= VALIDATE & CACHE =================

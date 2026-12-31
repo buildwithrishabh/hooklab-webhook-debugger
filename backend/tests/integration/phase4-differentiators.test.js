@@ -185,6 +185,27 @@ vi.mock('../../src/modules/deliveries/delivery.model.js', () => ({
     },
     find: (filter) =>
       query([...stores.deliveries.values()].filter((d) => matchesFilter(d, filter))),
+    findByIdAndDelete: (id) => {
+      const key = String(id);
+      const doc = stores.deliveries.get(key) ?? null;
+      if (doc) stores.deliveries.delete(key);
+      return query(doc);
+    },
+    aggregate: (pipeline) => {
+      const match = pipeline.find((s) => s.$match)?.$match || {};
+      const limitStage = pipeline.find((s) => s.$limit)?.$limit ?? 25;
+      const matched = [...stores.deliveries.values()]
+        .filter((d) => matchesFilter(d, match))
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      const groups = new Map();
+      for (const item of matched) {
+        const key = String(item.eventId);
+        if (!groups.has(key)) {
+          groups.set(key, { _id: item.eventId, latestFailedAt: item.createdAt });
+        }
+      }
+      return query([...groups.values()].slice(0, limitStage));
+    },
     findByIdAndUpdate: (id, update) => {
       const doc = stores.deliveries.get(String(id));
       if (!doc) return query(null);
@@ -378,6 +399,65 @@ describe('Phase 4 — HMAC verification, payload validation, compare & batch rep
 
     const uniqueIds = new Set(res.body.data.deliveries.map((d) => d.eventId));
     expect(uniqueIds.size).toBe(25);
+  });
+
+  it('finds 25 unique failed events even when one event has 60 newer failed deliveries', async () => {
+    const { token, endpoint } = await setupUserAndEndpoint();
+    const ownerId = stores.users.keys().next().value;
+    const baseTime = Date.now();
+
+    // Seed 25 older unique failed events
+    for (let i = 0; i < 25; i += 1) {
+      const evId = objectId();
+      stores.events.set(evId, {
+        _id: evId,
+        id: evId,
+        endpointId: endpoint.id,
+        ownerId,
+      });
+      const delId = objectId();
+      stores.deliveries.set(delId, {
+        _id: delId,
+        id: delId,
+        eventId: evId,
+        endpointId: endpoint.id,
+        ownerId,
+        status: 'failed',
+        createdAt: new Date(baseTime - 10_000 + i),
+      });
+    }
+
+    // Seed 1 noisy event with 60 newer failed deliveries
+    const noisyEventId = objectId();
+    stores.events.set(noisyEventId, {
+      _id: noisyEventId,
+      id: noisyEventId,
+      endpointId: endpoint.id,
+      ownerId,
+    });
+    for (let i = 0; i < 60; i += 1) {
+      const delId = objectId();
+      stores.deliveries.set(delId, {
+        _id: delId,
+        id: delId,
+        eventId: noisyEventId,
+        endpointId: endpoint.id,
+        ownerId,
+        status: 'failed',
+        createdAt: new Date(baseTime + i),
+      });
+    }
+
+    const res = await request(app)
+      .post(`/api/v1/endpoints/${endpoint.id}/replays/failed`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+
+    expect(res.status).toBe(202);
+    expect(res.body.data.queuedCount).toBe(25);
+    const uniqueIds = new Set(res.body.data.deliveries.map((d) => d.eventId));
+    expect(uniqueIds.size).toBe(25);
+    expect(uniqueIds.has(noisyEventId)).toBe(true);
   });
 
   it('rejects cross-user access with 404 on /events/compare and /replays/failed', async () => {

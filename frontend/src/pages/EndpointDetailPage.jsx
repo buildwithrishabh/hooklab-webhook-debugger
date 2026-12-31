@@ -49,7 +49,7 @@ import { ReplayModal } from '../components/events/ReplayModal.jsx';
 const METHODS = ['', 'POST', 'GET', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 const SIG_STATUSES = ['', 'valid', 'invalid', 'missing', 'not_configured'];
 const VAL_STATUSES = ['', 'valid', 'invalid', 'skipped_non_json', 'not_configured'];
-const DELIVERY_STATUSES = ['', 'queued', 'delivering', 'retrying', 'succeeded', 'failed'];
+const DELIVERY_STATUSES = ['', 'queued', 'in_progress', 'succeeded', 'failed'];
 
 export function EndpointDetailPage() {
   const { endpointId } = useParams();

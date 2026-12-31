@@ -6,6 +6,7 @@ import pinoHttp from 'pino-http';
 import { getEnv } from './config/env.js';
 import { logger } from './config/logger.js';
 import { requestIdMiddleware } from './middleware/requestId.js';
+import { createRateLimiter } from './middleware/rateLimit.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
@@ -84,16 +85,24 @@ app.get('/api/v1', (_req, res) => {
     data: {
       name: 'HookLab API',
       version: 'v1',
-      status: 'phase-3-ready',
+      status: 'ready',
     },
   });
 });
 
+const apiRateLimit = createRateLimiter({
+  prefix: 'api',
+  windowSeconds: 60,
+  maxRequests: env.RATE_LIMIT_API_MAX ?? 120,
+  keyGenerator: (req) => req.user?.id || req.ip || 'unknown',
+  message: 'API rate limit exceeded, please try again shortly',
+});
+
 app.use('/api/v1/auth', authRouter);
-app.use('/api/v1/endpoints', endpointRouter, endpointEventsRouter, endpointDeliveriesRouter);
-app.use('/api/v1/events', eventsRouter, eventDeliveriesRouter);
-app.use('/api/v1/deliveries', deliveriesRouter);
-app.use('/api/v1/admin', adminRouter);
+app.use('/api/v1/endpoints', apiRateLimit, endpointRouter, endpointEventsRouter, endpointDeliveriesRouter);
+app.use('/api/v1/events', apiRateLimit, eventsRouter, eventDeliveriesRouter);
+app.use('/api/v1/deliveries', apiRateLimit, deliveriesRouter);
+app.use('/api/v1/admin', apiRateLimit, adminRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
