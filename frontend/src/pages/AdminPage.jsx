@@ -124,7 +124,7 @@ export function AdminPage() {
     <AppShell
       breadcrumbs={
         <div className="flex items-center gap-2">
-          <Shield className="w-3.5 h-3.5 text-emerald-400" />
+          <Shield className="w-3.5 h-3.5 text-yellow-400" />
           <span className="text-white font-medium">Admin Console</span>
         </div>
       }
@@ -139,7 +139,7 @@ export function AdminPage() {
         <div>
           <h1 className="text-xl font-semibold text-white tracking-tight">Platform Overview</h1>
           <p className="mt-1 text-xs text-slate-400">
-            Monitor HookLab infrastructure health, queue depth, and developer account status.
+            Check service health, platform activity, and manage user accounts.
           </p>
         </div>
 
@@ -147,109 +147,109 @@ export function AdminPage() {
           <Spinner label="Loading platform metrics…" />
         ) : (
           <>
-            {/* KPI Cards */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="rounded-lg border border-[#1e2736] bg-[#0d1118] p-4">
-                <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+            {/* Unified Hairline Operational Metrics */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#22252B] rounded border border-[#22252B] bg-[#111317]">
+              <div className="px-4 py-3.5">
+                <div className="flex items-center justify-between font-mono text-[11px] text-[#7E8694]">
                   <span>Users</span>
-                  <Users className="w-3.5 h-3.5 text-slate-500" />
+                  <Users className="w-3.5 h-3.5 text-[#7E8694]" />
                 </div>
-                <p className="mt-1.5 font-mono text-2xl font-semibold text-white tabular-nums">
+                <p className="mt-1 font-mono text-2xl font-semibold text-[#F2F4F8] tabular-nums">
                   {stats?.users?.total ?? 0}
                 </p>
-                <p className="mt-1 font-mono text-[10px] text-slate-500">
+                <p className="mt-0.5 font-mono text-[10.5px] text-[#7E8694]">
                   {stats?.users?.active ?? 0} active · {stats?.users?.suspended ?? 0} suspended
                 </p>
               </div>
-              <div className="rounded-lg border border-[#1e2736] bg-[#0d1118] p-4">
-                <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+              <div className="px-4 py-3.5 border-l lg:border-l-0 border-[#22252B]">
+                <div className="flex items-center justify-between font-mono text-[11px] text-[#7E8694]">
                   <span>Endpoints</span>
-                  <Webhook className="w-3.5 h-3.5 text-slate-500" />
+                  <Webhook className="w-3.5 h-3.5 text-[#7E8694]" />
                 </div>
-                <p className="mt-1.5 font-mono text-2xl font-semibold text-white tabular-nums">
+                <p className="mt-1 font-mono text-2xl font-semibold text-[#F2F4F8] tabular-nums">
                   {stats?.endpoints?.total ?? 0}
                 </p>
               </div>
-              <div className="rounded-lg border border-[#1e2736] bg-[#0d1118] p-4">
-                <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+              <div className="px-4 py-3.5">
+                <div className="flex items-center justify-between font-mono text-[11px] text-[#7E8694]">
                   <span>Events (24h)</span>
-                  <Activity className="w-3.5 h-3.5 text-slate-500" />
+                  <Activity className="w-3.5 h-3.5 text-[#7E8694]" />
                 </div>
-                <p className="mt-1.5 font-mono text-2xl font-semibold text-emerald-300 tabular-nums">
+                <p className="mt-1 font-mono text-2xl font-semibold text-[#FACC15] tabular-nums">
                   {stats?.events?.last24h ?? 0}
                 </p>
-                <p className="mt-1 font-mono text-[10px] text-slate-500">
+                <p className="mt-0.5 font-mono text-[10.5px] text-[#7E8694]">
                   {stats?.events?.total ?? 0} total captured
                 </p>
               </div>
-              <div className="rounded-lg border border-[#1e2736] bg-[#0d1118] p-4">
-                <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+              <div className="px-4 py-3.5 border-l lg:border-l-0 border-[#22252B]">
+                <div className="flex items-center justify-between font-mono text-[11px] text-[#7E8694]">
                   <span>Deliveries (24h)</span>
-                  <Server className="w-3.5 h-3.5 text-slate-500" />
+                  <Server className="w-3.5 h-3.5 text-[#7E8694]" />
                 </div>
-                <p className="mt-1.5 font-mono text-2xl font-semibold text-white tabular-nums">
+                <p className="mt-1 font-mono text-2xl font-semibold text-[#F2F4F8] tabular-nums">
                   {stats?.deliveries?.last24h ?? 0}
                 </p>
-                <p className="mt-1 font-mono text-[10px] text-rose-300/90">
+                <p className="mt-0.5 font-mono text-[10.5px] text-[#FCA5A5]">
                   {stats?.deliveries?.failed ?? 0} failed total
                 </p>
               </div>
             </div>
 
-            {/* Infrastructure Health */}
-            <div className="grid md:grid-cols-3 gap-3">
-              <div className="rounded-lg border border-[#1e2736] bg-[#0d1118] p-4 flex items-center justify-between">
+            {/* Unified Infrastructure Health Strip */}
+            <div className="grid md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#22252B] rounded border border-[#22252B] bg-[#0D0F12]">
+              <div className="px-4 py-3 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                  <Database className="w-4 h-4 text-slate-400" />
+                  <Database className="w-4 h-4 text-[#7E8694]" />
                   <div>
-                    <p className="text-xs font-medium text-white">MongoDB</p>
-                    <p className="font-mono text-[10px] text-slate-500">Primary persistence</p>
+                    <p className="text-xs font-medium text-[#F2F4F8]">MongoDB</p>
+                    <p className="font-mono text-[10px] text-[#7E8694]">Database</p>
                   </div>
                 </div>
                 <span
-                  className={`font-mono text-xs px-2 py-0.5 rounded border ${
+                  className={`font-mono text-[11px] px-2 py-0.5 rounded border ${
                     health?.checks?.mongodb?.status === 'up'
-                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                      ? 'border-yellow-500/30 bg-yellow-500/10 text-yellow-300'
                       : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
                   }`}
                 >
                   {health?.checks?.mongodb?.status || 'unknown'}
                 </span>
               </div>
-              <div className="rounded-lg border border-[#1e2736] bg-[#0d1118] p-4 flex items-center justify-between">
+              <div className="px-4 py-3 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                  <Server className="w-4 h-4 text-slate-400" />
+                  <Server className="w-4 h-4 text-[#7E8694]" />
                   <div>
-                    <p className="text-xs font-medium text-white">Redis</p>
-                    <p className="font-mono text-[10px] text-slate-500">Cache & BullMQ broker</p>
+                    <p className="text-xs font-medium text-[#F2F4F8]">Redis</p>
+                    <p className="font-mono text-[10px] text-[#7E8694]">Queue &amp; cache</p>
                   </div>
                 </div>
                 <span
-                  className={`font-mono text-xs px-2 py-0.5 rounded border ${
+                  className={`font-mono text-[11px] px-2 py-0.5 rounded border ${
                     health?.checks?.redis?.status === 'up'
-                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                      ? 'border-yellow-500/30 bg-yellow-500/10 text-yellow-300'
                       : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
                   }`}
                 >
                   {health?.checks?.redis?.status || 'unknown'}
                 </span>
               </div>
-              <div className="rounded-lg border border-[#1e2736] bg-[#0d1118] p-4 flex items-center justify-between">
+              <div className="px-4 py-3 flex items-center justify-between">
                 <div>
-                  <p className="text-xs font-medium text-white">API Uptime</p>
-                  <p className="font-mono text-[10px] text-slate-500">
+                  <p className="text-xs font-medium text-[#F2F4F8]">API Uptime</p>
+                  <p className="font-mono text-[10px] text-[#7E8694]">
                     Queue status: {health?.queues?.status || 'unknown'}
                   </p>
                 </div>
-                <span className="font-mono text-sm font-semibold text-slate-200 tabular-nums">
+                <span className="font-mono text-sm font-semibold text-[#F2F4F8] tabular-nums">
                   {health?.uptimeSeconds != null ? `${health.uptimeSeconds}s` : '—'}
                 </span>
               </div>
             </div>
 
             {/* Users Table */}
-            <div className="rounded-xl border border-[#1e2736] bg-[#0d1118] overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1e2736] bg-[#0f141e] px-4 py-3">
+            <div className="rounded-xl border border-[#22252B] bg-[#111317] overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#22252B] bg-[#14161B] px-4 py-3">
                 <h2 className="text-sm font-semibold text-white">Users ({pagination.total})</h2>
                 <div className="flex items-center gap-2 flex-wrap">
                   <div className="relative">
@@ -259,7 +259,7 @@ export function AdminPage() {
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       placeholder="Search name or email…"
-                      className="rounded-lg border border-[#2b374d] bg-[#090c12] pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                      className="rounded-lg border border-[#32363F] bg-[#0B0C0E] pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-yellow-500 focus:outline-none"
                     />
                   </div>
                   <select
@@ -269,7 +269,7 @@ export function AdminPage() {
                       setPagination((prev) => (prev.page === 1 ? prev : { ...prev, page: 1 }));
                     }}
                     aria-label="Filter users by status"
-                    className="rounded-lg border border-[#2b374d] bg-[#090c12] px-2.5 py-1.5 font-mono text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
+                    className="rounded-lg border border-[#32363F] bg-[#0B0C0E] px-2.5 py-1.5 font-mono text-xs text-slate-200 focus:border-yellow-500 focus:outline-none"
                   >
                     <option value="">All users</option>
                     <option value="false">Active only</option>
@@ -281,7 +281,7 @@ export function AdminPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse min-w-[680px]">
                   <thead>
-                    <tr className="border-b border-[#1e2736] bg-[#0a0d14] font-mono text-[11px] uppercase tracking-wider text-slate-400">
+                    <tr className="border-b border-[#22252B] bg-[#0D0F12] font-mono text-[11px] uppercase tracking-wider text-slate-400">
                       <th className="px-4 py-2.5 font-medium">User</th>
                       <th className="px-4 py-2.5 font-medium">Role</th>
                       <th className="px-4 py-2.5 font-medium">Status</th>
@@ -289,11 +289,11 @@ export function AdminPage() {
                       <th className="px-4 py-2.5 font-medium text-right">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#1e2736] text-xs">
+                  <tbody className="divide-y divide-[#22252B] text-xs">
                     {users.map((u) => {
                       const isSelf = String(u.id) === String(currentUser?.id);
                       return (
-                        <tr key={u.id} className="hover:bg-[#131a26]">
+                        <tr key={u.id} className="hover:bg-[#16181D]">
                           <td className="px-4 py-2.5">
                             <p className="font-medium text-white">{u.name}</p>
                             <p className="font-mono text-[11px] text-slate-400">{u.email}</p>
@@ -314,7 +314,7 @@ export function AdminPage() {
                               className={`px-1.5 py-0.5 rounded border ${
                                 u.isSuspended
                                   ? 'border-rose-500/30 bg-rose-500/10 text-rose-300'
-                                  : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                                  : 'border-yellow-500/30 bg-yellow-500/10 text-yellow-300'
                               }`}
                             >
                               {u.isSuspended ? 'suspended' : 'active'}
@@ -343,7 +343,7 @@ export function AdminPage() {
                 </table>
               </div>
               {pagination.totalPages > 1 && (
-                <div className="flex items-center justify-between border-t border-[#1e2736] bg-[#0a0d14] px-4 py-2.5 font-mono text-[11px] text-slate-400">
+                <div className="flex items-center justify-between border-t border-[#22252B] bg-[#0D0F12] px-4 py-2.5 font-mono text-[11px] text-slate-400">
                   <span className="tabular-nums">
                     Page {pagination.page} / {pagination.totalPages} ({pagination.total} total)
                   </span>
@@ -391,8 +391,8 @@ export function AdminPage() {
         }
         description={
           suspendTarget?.isSuspended
-            ? 'The user will be able to sign in again immediately.'
-            : 'All active refresh tokens for this user will be revoked immediately.'
+            ? 'This user will be able to sign in again right away.'
+            : 'This signs the user out everywhere by revoking their active sessions.'
         }
         maxWidth="max-w-md"
         footer={
@@ -421,7 +421,7 @@ export function AdminPage() {
               value={suspendReason}
               onChange={(e) => setSuspendReason(e.target.value)}
               placeholder="Abuse / rate limit violation"
-              className="w-full rounded-lg border border-[#2b374d] bg-[#090c12] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+              className="w-full rounded-lg border border-[#32363F] bg-[#0B0C0E] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-yellow-500 focus:outline-none"
             />
           </div>
         )}

@@ -6,10 +6,10 @@ import { useToast } from '../context/ToastContext.jsx';
 import { HealthPill } from '../components/ui/HealthPill.jsx';
 
 const INSPECTOR_TABS = [
-  { id: 'payload', label: 'Payload' },
+  { id: 'payload', label: 'Body' },
   { id: 'headers', label: 'Headers' },
-  { id: 'schema', label: 'Schema' },
-  { id: 'diff', label: 'Diff' },
+  { id: 'schema', label: 'Checks' },
+  { id: 'diff', label: 'Compare' },
 ];
 
 const INSPECTOR_HEADERS = [
@@ -95,8 +95,8 @@ export function AuthPage({ defaultMode = 'login' }) {
             </h1>
             <p className="mt-1.5 text-[13.5px] leading-[1.5] text-[#A1A8B3]">
               {mode === 'login'
-                ? 'Inspect, verify, and replay captured webhooks.'
-                : 'Provision capture endpoints and stream events over WebSocket.'}
+                ? 'View, check, and resend your captured webhooks.'
+                : 'Create webhook URLs and watch incoming requests live.'}
             </p>
           </div>
 
@@ -161,7 +161,7 @@ export function AuthPage({ defaultMode = 'login' }) {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Alex Rivera"
-                  className="w-full rounded border border-[#262A33] bg-[#13161B] px-3 py-2 text-[13.5px] text-[#F2F4F8] placeholder-[#6B7280] focus:border-[#22C55E] focus:outline-none transition-colors"
+                  className="w-full rounded border border-[#262A33] bg-[#13161B] px-3 py-2 text-[13.5px] text-[#F2F4F8] placeholder-[#6B7280] focus:border-[#EAB308] focus:outline-none transition-colors"
                 />
               </div>
             )}
@@ -179,7 +179,7 @@ export function AuthPage({ defaultMode = 'login' }) {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@company.com"
-                className="w-full rounded border border-[#262A33] bg-[#13161B] px-3 py-2 text-[13.5px] text-[#F2F4F8] placeholder-[#6B7280] focus:border-[#22C55E] focus:outline-none transition-colors"
+                className="w-full rounded border border-[#262A33] bg-[#13161B] px-3 py-2 text-[13.5px] text-[#F2F4F8] placeholder-[#6B7280] focus:border-[#EAB308] focus:outline-none transition-colors"
               />
             </div>
 
@@ -198,7 +198,7 @@ export function AuthPage({ defaultMode = 'login' }) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={mode === 'register' ? 'Minimum 8 characters' : 'Enter password'}
-                  className="w-full rounded border border-[#262A33] bg-[#13161B] pl-3 pr-9 py-2 text-[13.5px] text-[#F2F4F8] placeholder-[#6B7280] focus:border-[#22C55E] focus:outline-none transition-colors"
+                  className="w-full rounded border border-[#262A33] bg-[#13161B] pl-3 pr-9 py-2 text-[13.5px] text-[#F2F4F8] placeholder-[#6B7280] focus:border-[#EAB308] focus:outline-none transition-colors"
                 />
                 <button
                   type="button"
@@ -224,7 +224,7 @@ export function AuthPage({ defaultMode = 'login' }) {
 
         {/* Bottom security metadata line — WCAG AA readable */}
         <p className="mx-auto w-full max-w-[360px] lg:mx-0 font-mono text-[11px] leading-[1.6] text-[#8B93A1]">
-          HttpOnly refresh rotation · HMAC-SHA256 verification · BullMQ replay queue
+          Secure HttpOnly sessions · Verify signatures · Safe replay queue
         </p>
       </div>
 
@@ -236,10 +236,10 @@ export function AuthPage({ defaultMode = 'login' }) {
             {/* Top request bar */}
             <div className="flex items-center justify-between gap-4 border-b border-[#22252B] bg-[#111317] px-4 py-2.5 font-mono text-[11.5px]">
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="text-[#22C55E] font-semibold shrink-0">POST</span>
+                <span className="text-[#EAB308] font-semibold shrink-0">POST</span>
                 <span className="text-[#D1D5DB] truncate">/hooks/ep_9x2k7m4q8p</span>
               </div>
-              <div className="flex items-center gap-2 text-[#22C55E] shrink-0 tabular-nums">
+              <div className="flex items-center gap-2 text-[#EAB308] shrink-0 tabular-nums">
                 <Check className="w-3.5 h-3.5" />
                 <span>200 OK · 14 ms</span>
               </div>
@@ -253,11 +253,11 @@ export function AuthPage({ defaultMode = 'login' }) {
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[#8B93A1]">signature</span>
-                    <span className="text-[#22C55E]">hmac-sha256 ok</span>
+                    <span className="text-[#EAB308]">hmac-sha256 ok</span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[#8B93A1]">schema</span>
-                    <span className="text-[#22C55E]">3/3 rules valid</span>
+                    <span className="text-[#EAB308]">3/3 rules valid</span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[#8B93A1]">size</span>
@@ -284,7 +284,7 @@ export function AuthPage({ defaultMode = 'login' }) {
                       onClick={() => setInspectorTab(t.id)}
                       className={`px-3 py-2 font-mono text-[11px] border-b transition-colors whitespace-nowrap ${
                         inspectorTab === t.id
-                          ? 'border-[#22C55E] text-[#F2F4F8]'
+                          ? 'border-[#EAB308] text-[#F2F4F8]'
                           : 'border-transparent text-[#7E8694] hover:text-[#D1D5DB]'
                       }`}
                     >
@@ -297,12 +297,12 @@ export function AuthPage({ defaultMode = 'login' }) {
                   {inspectorTab === 'payload' && (
                     <pre className="text-[#D1D5DB]">
 {`{
-  `}<span className="text-[#93C5FD]">"event"</span>{`: `}<span className="text-[#86EFAC]">"invoice.payment_succeeded"</span>{`,
-  `}<span className="text-[#93C5FD]">"id"</span>{`: `}<span className="text-[#86EFAC]">"evt_01J9K7M2P8XQ"</span>{`,
+  `}<span className="text-[#93C5FD]">"event"</span>{`: `}<span className="text-[#FDE047]">"invoice.payment_succeeded"</span>{`,
+  `}<span className="text-[#93C5FD]">"id"</span>{`: `}<span className="text-[#FDE047]">"evt_01J9K7M2P8XQ"</span>{`,
   `}<span className="text-[#93C5FD]">"data"</span>{`: {
-    `}<span className="text-[#93C5FD]">"customer"</span>{`: `}<span className="text-[#86EFAC]">"cus_dev_4921"</span>{`,
+    `}<span className="text-[#93C5FD]">"customer"</span>{`: `}<span className="text-[#FDE047]">"cus_dev_4921"</span>{`,
     `}<span className="text-[#93C5FD]">"amount_paid"</span>{`: `}<span className="text-[#FCD34D]">4900</span>{`,
-    `}<span className="text-[#93C5FD]">"currency"</span>{`: `}<span className="text-[#86EFAC]">"usd"</span>{`
+    `}<span className="text-[#93C5FD]">"currency"</span>{`: `}<span className="text-[#FDE047]">"usd"</span>{`
   }
 }`}
                     </pre>
@@ -334,7 +334,7 @@ export function AuthPage({ defaultMode = 'login' }) {
                             <div className="text-[#F2F4F8]">{item.field}</div>
                             <div className="text-[10.5px] text-[#7E8694]">{item.rule}</div>
                           </div>
-                          <span className="text-[#22C55E]">pass</span>
+                          <span className="text-[#EAB308]">pass</span>
                         </div>
                       ))}
                     </div>
@@ -345,7 +345,7 @@ export function AuthPage({ defaultMode = 'login' }) {
                       <div className="px-2 py-0.5 bg-[#EF4444]/10 text-[#FCA5A5]">
                         - headers.x-retry-count: "0"
                       </div>
-                      <div className="px-2 py-0.5 bg-[#22C55E]/10 text-[#86EFAC]">
+                      <div className="px-2 py-0.5 bg-[#EAB308]/10 text-[#FDE047]">
                         + headers.x-retry-count: "1"
                       </div>
                       <div className="px-2 py-0.5 text-[#8B93A1]">
@@ -354,7 +354,7 @@ export function AuthPage({ defaultMode = 'login' }) {
                       <div className="px-2 py-0.5 bg-[#EF4444]/10 text-[#FCA5A5]">
                         - data.amount_paid: 4200
                       </div>
-                      <div className="px-2 py-0.5 bg-[#22C55E]/10 text-[#86EFAC]">
+                      <div className="px-2 py-0.5 bg-[#EAB308]/10 text-[#FDE047]">
                         + data.amount_paid: 4900
                       </div>
                     </div>
@@ -366,7 +366,7 @@ export function AuthPage({ defaultMode = 'login' }) {
 
           {/* Single quiet technical footer line */}
           <div className="flex items-center justify-between font-mono text-[11px] text-[#7E8694] px-0.5">
-            <span>raw buffer preserved up to 1 MB · timing-safe HMAC check</span>
+            <span>raw body saved up to 1 MB · HMAC-SHA256 signature check</span>
             <span>
               <kbd className="rounded border border-[#22252B] bg-[#13161B] px-1 text-[#A1A8B3]">j</kbd>
               {' / '}

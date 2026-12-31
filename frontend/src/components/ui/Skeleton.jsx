@@ -33,7 +33,7 @@ export function EndpointListSkeleton({ count = 3 }) {
 
 export function EventStreamSkeleton({ count = 7 }) {
   return (
-    <div className="divide-y divide-[#1e2736]" aria-busy="true" aria-label="Loading events">
+    <div className="divide-y divide-[#22252B]" aria-busy="true" aria-label="Loading events">
       {Array.from({ length: count }).map((_, i) => (
         <div key={i} className="flex items-start gap-2.5 px-3 py-2.5">
           <div className="skeleton h-4 w-4 mt-0.5 shrink-0" />
@@ -60,7 +60,7 @@ export function EventStreamSkeleton({ count = 7 }) {
 export function EventDetailSkeleton() {
   return (
     <div className="card-surface rounded-xl overflow-hidden" aria-busy="true" aria-label="Loading event details">
-      <div className="border-b border-[#1e2736] bg-[#0f141e] px-4 py-3 space-y-3">
+      <div className="border-b border-[#22252B] bg-[#14161B] px-4 py-3 space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <div className="skeleton h-5 w-12" />
@@ -74,7 +74,7 @@ export function EventDetailSkeleton() {
           <div className="skeleton h-4 w-32" />
         </div>
       </div>
-      <div className="flex items-center gap-2 border-b border-[#1e2736] bg-[#0a0d14] px-3 py-2">
+      <div className="flex items-center gap-2 border-b border-[#22252B] bg-[#0D0F12] px-3 py-2">
         <div className="skeleton h-6 w-14" />
         <div className="skeleton h-6 w-28" />
         <div className="skeleton h-6 w-20" />

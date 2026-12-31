@@ -24,7 +24,7 @@ export function KeyboardShortcutsModal({ open, onClose }) {
         </Button>
       }
     >
-      <ul className="divide-y divide-[#1e2736]">
+      <ul className="divide-y divide-[#22252B]">
         {SHORTCUTS.map((item) => (
           <li key={item.description} className="flex items-center justify-between gap-4 py-2.5 text-xs">
             <span className="text-slate-300">{item.description}</span>

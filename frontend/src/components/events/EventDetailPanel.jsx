@@ -26,8 +26,8 @@ import {
 const TABS = [
   { id: 'body', label: 'Body' },
   { id: 'headers', label: 'Headers & Query' },
-  { id: 'validation', label: 'Validation' },
-  { id: 'timeline', label: 'Timeline' },
+  { id: 'validation', label: 'Data Checks' },
+  { id: 'timeline', label: 'History' },
   { id: 'deliveries', label: 'Deliveries' },
 ];
 
@@ -35,18 +35,18 @@ function KeyValueTable({ data, emptyText = 'None' }) {
   const entries = Object.entries(data || {});
   if (entries.length === 0) {
     return (
-      <div className="rounded-lg border border-[#1e2736] bg-[#0a0d14] px-4 py-6 text-center font-mono text-xs text-slate-500">
+      <div className="rounded-lg border border-[#22252B] bg-[#0D0F12] px-4 py-6 text-center font-mono text-xs text-slate-500">
         {emptyText}
       </div>
     );
   }
 
   return (
-    <div className="rounded-lg border border-[#1e2736] bg-[#0a0d14] overflow-x-auto">
+    <div className="rounded-lg border border-[#22252B] bg-[#0D0F12] overflow-x-auto">
       <table className="w-full text-left border-collapse">
-        <tbody className="divide-y divide-[#1e2736] font-mono text-xs">
+        <tbody className="divide-y divide-[#22252B] font-mono text-xs">
           {entries.map(([key, value]) => (
-            <tr key={key} className="hover:bg-[#111722]/70">
+            <tr key={key} className="hover:bg-[#16181D]/70">
               <td className="px-3 py-2 text-sky-300 align-top whitespace-nowrap w-[35%] max-w-[14rem] truncate">
                 {key}
               </td>
@@ -77,7 +77,7 @@ export function EventDetailPanel({
 
   if (!event) {
     return (
-      <div className="h-full min-h-[20rem] flex flex-col items-center justify-center rounded-xl border border-dashed border-[#2b374d] bg-[#0b0f16]/60 p-8 text-center">
+      <div className="h-full min-h-[20rem] flex flex-col items-center justify-center rounded-xl border border-dashed border-[#32363F] bg-[#0D0F12]/60 p-8 text-center">
         <p className="text-sm font-medium text-slate-300">Select an event to inspect</p>
         <p className="mt-1 text-xs text-slate-500">
           Use <kbd className="kbd">j</kbd> / <kbd className="kbd">k</kbd> to step through captured webhooks.
@@ -91,7 +91,7 @@ export function EventDetailPanel({
   return (
     <div className="card-surface flex flex-col rounded-xl overflow-hidden">
       {/* Header */}
-      <div className="border-b border-[#1e2736] bg-[#0f141e] px-4 py-3 space-y-3">
+      <div className="border-b border-[#22252B] bg-[#14161B] px-4 py-3 space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex items-center gap-2 flex-wrap">
             <MethodBadge method={event.method} />
@@ -115,7 +115,7 @@ export function EventDetailPanel({
                 type="button"
                 onClick={onClose}
                 aria-label="Close inspector"
-                className="rounded p-1 text-slate-400 hover:bg-[#1a2436] hover:text-white xl:hidden"
+                className="rounded p-1 text-slate-400 hover:bg-[#1F232B] hover:text-white xl:hidden"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -133,12 +133,12 @@ export function EventDetailPanel({
           </span>
           <span>{formatBytes(event.bodySizeBytes)}</span>
           {event.sourceIp && <span className="text-slate-500">ip: {event.sourceIp}</span>}
-          <span className="text-emerald-300">{event.responseStatus ?? 200}</span>
+          <span className="text-yellow-300">{event.responseStatus ?? 200}</span>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-1 overflow-x-auto border-b border-[#1e2736] bg-[#0a0d14] px-3 py-1.5 shrink-0">
+      <div className="flex items-center gap-1 overflow-x-auto border-b border-[#22252B] bg-[#0D0F12] px-3 py-1.5 shrink-0">
         {TABS.map((tab) => {
           const badge =
             tab.id === 'validation' && validationErrors.length > 0
@@ -155,8 +155,8 @@ export function EventDetailPanel({
               onClick={() => setActiveTab(tab.id)}
               className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
                 activeTab === tab.id
-                  ? 'bg-[#1a2436] text-white'
-                  : 'text-slate-400 hover:bg-[#111722] hover:text-slate-200'
+                  ? 'bg-[#1F232B] text-white'
+                  : 'text-slate-400 hover:bg-[#16181D] hover:text-slate-200'
               }`}
             >
               <span>{tab.label}</span>
@@ -165,7 +165,7 @@ export function EventDetailPanel({
                   className={`rounded-full px-1.5 py-0 font-mono text-[10px] tabular-nums ${
                     tab.id === 'validation' && validationErrors.length > 0
                       ? 'bg-rose-500/20 text-rose-300'
-                      : 'bg-[#2b374d] text-slate-300'
+                      : 'bg-[#32363F] text-slate-300'
                   }`}
                 >
                   {badge}
@@ -206,18 +206,18 @@ export function EventDetailPanel({
 
         {activeTab === 'validation' && (
           <div className="space-y-3">
-            <div className="flex items-center justify-between rounded-lg border border-[#1e2736] bg-[#0a0d14] px-3.5 py-2.5">
-              <span className="text-xs text-slate-300">Schema validation status</span>
+            <div className="flex items-center justify-between rounded-lg border border-[#22252B] bg-[#0D0F12] px-3.5 py-2.5">
+              <span className="text-xs text-slate-300">Data check status</span>
               <ValidationBadge status={event.validationStatus} />
             </div>
 
             {validationErrors.length === 0 ? (
-              <div className="rounded-lg border border-[#1e2736] bg-[#0a0d14] px-4 py-8 text-center font-mono text-xs text-slate-400">
+              <div className="rounded-lg border border-[#22252B] bg-[#0D0F12] px-4 py-8 text-center font-mono text-xs text-slate-400">
                 {event.validationStatus === 'not_configured'
-                  ? 'No validation rules configured on this endpoint.'
+                  ? 'No data check rules are set up for this endpoint yet.'
                   : event.validationStatus === 'skipped_non_json'
-                    ? 'Payload is not JSON — validation was skipped.'
-                    : 'All configured JSON validation rules passed.'}
+                    ? 'This request is not JSON, so data checks were skipped.'
+                    : 'All data check rules passed.'}
               </div>
             ) : (
               <div className="space-y-2">
@@ -241,25 +241,20 @@ export function EventDetailPanel({
         {activeTab === 'timeline' && (
           <div className="space-y-0">
             {timeline.length === 0 ? (
-              <p className="rounded-lg border border-[#1e2736] bg-[#0a0d14] px-4 py-8 text-center font-mono text-xs text-slate-500">
-                No timeline events recorded yet.
+              <p className="py-8 text-center font-mono text-xs text-[#7E8694]">
+                No event history yet.
               </p>
             ) : (
-              <ol className="relative border-l border-[#2b374d] ml-2 space-y-4">
+              <ol className="divide-y divide-[#22252B]">
                 {timeline.map((item) => (
-                  <li key={item.id} className="ml-4">
-                    <span className="absolute -left-[5px] mt-1.5 h-2.5 w-2.5 rounded-full border border-[#0d1118] bg-emerald-400" />
-                    <div className="rounded-lg border border-[#1e2736] bg-[#0a0d14] px-3 py-2">
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <span className="font-mono text-[11px] font-semibold text-emerald-300">
-                          {item.type}
-                        </span>
-                        <span className="font-mono text-[10px] text-slate-500 tabular-nums">
-                          {formatDateTime(item.occurredAt)}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs text-slate-300">{item.message}</p>
-                    </div>
+                  <li key={item.id} className="grid sm:grid-cols-12 gap-1 sm:gap-3 py-2.5 text-[12px]">
+                    <span className="sm:col-span-3 font-mono text-[11px] text-[#7E8694] tabular-nums">
+                      {formatDateTime(item.occurredAt)}
+                    </span>
+                    <span className="sm:col-span-3 font-mono text-[11px] font-medium text-[#FACC15]">
+                      {item.type}
+                    </span>
+                    <span className="sm:col-span-6 text-[#D1D5DB]">{item.message}</span>
                   </li>
                 ))}
               </ol>
@@ -268,37 +263,36 @@ export function EventDetailPanel({
         )}
 
         {activeTab === 'deliveries' && (
-          <div className="space-y-2.5">
+          <div>
             {deliveries.length === 0 ? (
-              <div className="rounded-lg border border-[#1e2736] bg-[#0a0d14] px-4 py-8 text-center space-y-2">
-                <p className="font-mono text-xs text-slate-500">No replay deliveries yet for this event.</p>
+              <div className="py-8 text-center space-y-2.5">
+                <p className="font-mono text-xs text-[#7E8694]">This event has not been resent yet.</p>
                 <Button variant="secondary" size="xs" onClick={() => onReplay?.(event)}>
                   <RotateCcw className="w-3 h-3" />
-                  Replay now
+                  Resend now
                 </Button>
               </div>
             ) : (
-              deliveries.map((d) => (
-                <div
-                  key={d.id}
-                  className="rounded-lg border border-[#1e2736] bg-[#0a0d14] px-3.5 py-2.5 space-y-1.5"
-                >
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <DeliveryStatusBadge status={d.status} />
-                    <div className="flex items-center gap-3 font-mono text-[11px] text-slate-400 tabular-nums">
-                      <span>HTTP {d.lastStatusCode ?? '—'}</span>
-                      <span>{formatDuration(d.lastDurationMs)}</span>
-                      <span>
-                        {d.attemptCount}/{d.maxAttempts} tries
-                      </span>
+              <div className="divide-y divide-[#22252B]">
+                {deliveries.map((d) => (
+                  <div key={d.id} className="py-3 space-y-1">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <DeliveryStatusBadge status={d.status} />
+                      <div className="flex items-center gap-3 font-mono text-[11px] text-[#A1A8B3] tabular-nums">
+                        <span>HTTP {d.lastStatusCode ?? '—'}</span>
+                        <span>{formatDuration(d.lastDurationMs)}</span>
+                        <span>
+                          {d.attemptCount}/{d.maxAttempts} tries
+                        </span>
+                      </div>
                     </div>
+                    <p className="font-mono text-[11.5px] text-[#D1D5DB] truncate">{d.targetUrl}</p>
+                    <p className="font-mono text-[10.5px] text-[#7E8694] tabular-nums">
+                      {formatDateTime(d.createdAt)} · #{shortId(d.id, 8)}
+                    </p>
                   </div>
-                  <p className="font-mono text-[11px] text-slate-300 truncate">{d.targetUrl}</p>
-                  <p className="font-mono text-[10px] text-slate-500 tabular-nums">
-                    Queued {formatDateTime(d.createdAt)} · id #{shortId(d.id, 8)}
-                  </p>
-                </div>
-              ))
+                ))}
+              </div>
             )}
           </div>
         )}

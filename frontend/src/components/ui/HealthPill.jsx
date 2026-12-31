@@ -46,9 +46,9 @@ export function HealthPill({ compact = false }) {
   const isChecking = health.status === 'checking';
 
   const dotCls = isReady
-    ? 'bg-emerald-400'
+    ? 'bg-yellow-400'
     : isChecking
-      ? 'bg-amber-400 animate-live-dot'
+      ? 'bg-orange-400 animate-live-dot'
       : 'bg-rose-400';
 
   if (compact) {
@@ -64,22 +64,22 @@ export function HealthPill({ compact = false }) {
   }
 
   return (
-    <div className="rounded-lg border border-[#1e2736] bg-[#0a0d14] p-2.5 text-[11px] font-mono">
+    <div className="rounded-lg border border-[#22252B] bg-[#0D0F12] p-2.5 text-[11px] font-mono">
       <div className="flex items-center justify-between">
         <span className="text-slate-400">System</span>
-        <span className={`inline-flex items-center gap-1.5 ${isReady ? 'text-emerald-300' : isChecking ? 'text-amber-300' : 'text-rose-300'}`}>
+        <span className={`inline-flex items-center gap-1.5 ${isReady ? 'text-yellow-300' : isChecking ? 'text-orange-300' : 'text-rose-300'}`}>
           <span className={`w-1.5 h-1.5 rounded-full ${dotCls}`} />
           {health.status}
         </span>
       </div>
       <div className="mt-1.5 grid grid-cols-2 gap-1.5 text-[10px] text-slate-500">
-        <div className="flex items-center justify-between rounded bg-[#111722] px-1.5 py-0.5">
+        <div className="flex items-center justify-between rounded bg-[#16181D] px-1.5 py-0.5">
           <span>mongo</span>
-          <span className={health.mongodb === 'up' ? 'text-emerald-400' : 'text-slate-400'}>{health.mongodb}</span>
+          <span className={health.mongodb === 'up' ? 'text-yellow-400' : 'text-slate-400'}>{health.mongodb}</span>
         </div>
-        <div className="flex items-center justify-between rounded bg-[#111722] px-1.5 py-0.5">
+        <div className="flex items-center justify-between rounded bg-[#16181D] px-1.5 py-0.5">
           <span>redis</span>
-          <span className={health.redis === 'up' ? 'text-emerald-400' : 'text-slate-400'}>{health.redis}</span>
+          <span className={health.redis === 'up' ? 'text-yellow-400' : 'text-slate-400'}>{health.redis}</span>
         </div>
       </div>
     </div>

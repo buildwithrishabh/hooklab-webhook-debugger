@@ -570,9 +570,9 @@ export function EndpointDetailPage() {
         )}
 
         {/* Endpoint URL Bar & Tabs */}
-        <div className="rounded-xl border border-[#1e2736] bg-[#0d1118] px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="rounded-xl border border-[#22252B] bg-[#111317] px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0 flex-wrap">
-            <span className="rounded border border-emerald-500/30 bg-emerald-500/12 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300 shrink-0">
+            <span className="rounded border border-yellow-500/30 bg-yellow-500/12 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-yellow-300 shrink-0">
               ANY
             </span>
             <code className="font-mono text-xs text-slate-200 truncate max-w-full sm:max-w-xl select-all">
@@ -582,7 +582,7 @@ export function EndpointDetailPage() {
             <CopyButton value={curlSnippet} size="xs" label="cURL" successMessage="Test cURL copied" />
           </div>
 
-          <div className="inline-flex rounded-lg border border-[#1e2736] bg-[#090c12] p-0.5 text-xs font-medium self-start lg:self-auto shrink-0">
+          <div className="inline-flex rounded-lg border border-[#22252B] bg-[#0B0C0E] p-0.5 text-xs font-medium self-start lg:self-auto shrink-0">
             {[
               { id: 'events', label: `Events (${eventsMeta.total})` },
               { id: 'deliveries', label: 'Deliveries' },
@@ -594,7 +594,7 @@ export function EndpointDetailPage() {
                 onClick={() => setActiveTab(tab.id)}
                 className={`rounded-md px-3 py-1 transition-colors whitespace-nowrap ${
                   activeTab === tab.id
-                    ? 'bg-[#1a2436] text-white'
+                    ? 'bg-[#1F232B] text-white'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
@@ -618,7 +618,7 @@ export function EndpointDetailPage() {
                   onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value, page: 1 }))}
                   placeholder="Search body or path… (press /)"
                   aria-label="Search events"
-                  className="w-full rounded-lg border border-[#2b374d] bg-[#0d1118] pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-[#32363F] bg-[#111317] pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-yellow-500 focus:outline-none"
                 />
               </div>
 
@@ -626,7 +626,7 @@ export function EndpointDetailPage() {
                 value={filters.method}
                 onChange={(e) => setFilters((f) => ({ ...f, method: e.target.value, page: 1 }))}
                 aria-label="Filter by HTTP method"
-                className="rounded-lg border border-[#2b374d] bg-[#0d1118] px-2.5 py-1.5 font-mono text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
+                className="rounded-lg border border-[#32363F] bg-[#111317] px-2.5 py-1.5 font-mono text-xs text-slate-200 focus:border-yellow-500 focus:outline-none"
               >
                 {METHODS.map((m) => (
                   <option key={m || 'all'} value={m}>
@@ -639,7 +639,7 @@ export function EndpointDetailPage() {
                 value={filters.signatureStatus}
                 onChange={(e) => setFilters((f) => ({ ...f, signatureStatus: e.target.value, page: 1 }))}
                 aria-label="Filter by signature status"
-                className="rounded-lg border border-[#2b374d] bg-[#0d1118] px-2.5 py-1.5 font-mono text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
+                className="rounded-lg border border-[#32363F] bg-[#111317] px-2.5 py-1.5 font-mono text-xs text-slate-200 focus:border-yellow-500 focus:outline-none"
               >
                 {SIG_STATUSES.map((s) => (
                   <option key={s || 'all'} value={s}>
@@ -652,7 +652,7 @@ export function EndpointDetailPage() {
                 value={filters.validationStatus}
                 onChange={(e) => setFilters((f) => ({ ...f, validationStatus: e.target.value, page: 1 }))}
                 aria-label="Filter by validation status"
-                className="rounded-lg border border-[#2b374d] bg-[#0d1118] px-2.5 py-1.5 font-mono text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
+                className="rounded-lg border border-[#32363F] bg-[#111317] px-2.5 py-1.5 font-mono text-xs text-slate-200 focus:border-yellow-500 focus:outline-none"
               >
                 {VAL_STATUSES.map((s) => (
                   <option key={s || 'all'} value={s}>
@@ -706,8 +706,8 @@ export function EndpointDetailPage() {
             {/* Split Workbench */}
             <div className="grid xl:grid-cols-12 gap-4 items-start">
               {/* Event Stream List */}
-              <div className="xl:col-span-5 rounded-xl border border-[#1e2736] bg-[#0d1118] overflow-hidden">
-                <div className="flex items-center justify-between border-b border-[#1e2736] bg-[#0f141e] px-3.5 py-2 text-[11px] font-mono text-slate-400">
+              <div className="xl:col-span-5 rounded-xl border border-[#22252B] bg-[#111317] overflow-hidden">
+                <div className="flex items-center justify-between border-b border-[#22252B] bg-[#14161B] px-3.5 py-2 text-[11px] font-mono text-slate-400">
                   <span>Incoming Stream</span>
                   <span className="tabular-nums">{eventsMeta.total} total</span>
                 </div>
@@ -730,7 +730,7 @@ export function EndpointDetailPage() {
                     />
                   </div>
                 ) : (
-                  <div className="divide-y divide-[#1e2736] max-h-[calc(100vh-19rem)] overflow-y-auto">
+                  <div className="divide-y divide-[#22252B] max-h-[calc(100vh-19rem)] overflow-y-auto">
                     {events.map((ev) => {
                       const isSelected = selectedEventId === ev.id;
                       const isCompare = compareIds.includes(ev.id);
@@ -743,8 +743,8 @@ export function EndpointDetailPage() {
                             isFresh ? 'animate-row-enter ' : ''
                           }${
                             isSelected
-                              ? 'bg-emerald-500/[0.08] border-l-2 border-l-emerald-400'
-                              : 'hover:bg-[#131a26] border-l-2 border-l-transparent'
+                              ? 'bg-yellow-500/[0.08] border-l-2 border-l-yellow-400'
+                              : 'hover:bg-[#16181D] border-l-2 border-l-transparent'
                           }`}
                         >
                           <input
@@ -754,7 +754,7 @@ export function EndpointDetailPage() {
                             onChange={() => {}}
                             title="Select for diff comparison"
                             aria-label={`Select event ${ev.id} for comparison`}
-                            className="mt-1 rounded border-[#2b374d] bg-[#090c12] accent-sky-400 cursor-pointer shrink-0"
+                            className="mt-1 rounded border-[#32363F] bg-[#0B0C0E] accent-sky-400 cursor-pointer shrink-0"
                           />
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex items-center justify-between gap-2">
@@ -784,7 +784,7 @@ export function EndpointDetailPage() {
 
                 {/* Pagination */}
                 {eventsMeta.totalPages > 1 && (
-                  <div className="flex items-center justify-between border-t border-[#1e2736] bg-[#0a0d14] px-3 py-2 font-mono text-[11px] text-slate-400">
+                  <div className="flex items-center justify-between border-t border-[#22252B] bg-[#0D0F12] px-3 py-2 font-mono text-[11px] text-slate-400">
                     <span className="tabular-nums">
                       Page {eventsMeta.page} / {eventsMeta.totalPages}
                     </span>
@@ -842,7 +842,7 @@ export function EndpointDetailPage() {
                     setDeliveriesMeta((prev) => ({ ...prev, page: 1 }));
                   }}
                   aria-label="Filter deliveries by status"
-                  className="rounded-lg border border-[#2b374d] bg-[#0d1118] px-2.5 py-1.5 font-mono text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
+                  className="rounded-lg border border-[#32363F] bg-[#111317] px-2.5 py-1.5 font-mono text-xs text-slate-200 focus:border-yellow-500 focus:outline-none"
                 >
                   {DELIVERY_STATUSES.map((s) => (
                     <option key={s || 'all'} value={s}>
@@ -869,10 +869,10 @@ export function EndpointDetailPage() {
                 description="Select any captured event and click Replay to forward it to a staging or local destination."
               />
             ) : (
-              <div className="rounded-xl border border-[#1e2736] bg-[#0d1118] overflow-x-auto">
+              <div className="rounded-xl border border-[#22252B] bg-[#111317] overflow-x-auto">
                 <table className="w-full text-left border-collapse min-w-[680px]">
                   <thead>
-                    <tr className="border-b border-[#1e2736] bg-[#0f141e] font-mono text-[11px] uppercase tracking-wider text-slate-400">
+                    <tr className="border-b border-[#22252B] bg-[#14161B] font-mono text-[11px] uppercase tracking-wider text-slate-400">
                       <th className="px-4 py-2.5 font-medium">Status</th>
                       <th className="px-4 py-2.5 font-medium">Event</th>
                       <th className="px-4 py-2.5 font-medium">Target URL</th>
@@ -882,9 +882,9 @@ export function EndpointDetailPage() {
                       <th className="px-4 py-2.5 font-medium">Queued</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#1e2736] font-mono text-xs">
+                  <tbody className="divide-y divide-[#22252B] font-mono text-xs">
                     {deliveries.map((d) => (
-                      <tr key={d.id} className="hover:bg-[#131a26]">
+                      <tr key={d.id} className="hover:bg-[#16181D]">
                         <td className="px-4 py-2.5">
                           <DeliveryStatusBadge status={d.status} />
                         </td>
@@ -895,7 +895,7 @@ export function EndpointDetailPage() {
                               setActiveTab('events');
                               openEventDetail(d.eventId);
                             }}
-                            className="hover:text-emerald-300 underline decoration-dotted underline-offset-2"
+                            className="hover:text-yellow-300 underline decoration-dotted underline-offset-2"
                           >
                             #{shortId(d.eventId, 8)}
                           </button>
@@ -916,7 +916,7 @@ export function EndpointDetailPage() {
                   </tbody>
                 </table>
                 {deliveriesMeta.totalPages > 1 && (
-                  <div className="flex items-center justify-between border-t border-[#1e2736] bg-[#0a0d14] px-4 py-2.5 font-mono text-[11px] text-slate-400">
+                  <div className="flex items-center justify-between border-t border-[#22252B] bg-[#0D0F12] px-4 py-2.5 font-mono text-[11px] text-slate-400">
                     <span className="tabular-nums">
                       Page {deliveriesMeta.page} / {deliveriesMeta.totalPages} ({deliveriesMeta.total} total)
                     </span>
@@ -952,12 +952,12 @@ export function EndpointDetailPage() {
         {/* SETTINGS TAB */}
         {activeTab === 'settings' && (
           <div className="max-w-3xl space-y-4">
-            <div className="rounded-xl border border-[#1e2736] bg-[#0d1118] p-5 space-y-4">
+            <div className="rounded-xl border border-[#22252B] bg-[#111317] p-5 space-y-4">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h2 className="text-sm font-semibold text-white">Endpoint configuration</h2>
+                  <h2 className="text-sm font-semibold text-white">Endpoint settings</h2>
                   <p className="mt-0.5 text-xs text-slate-400">
-                    Manage replay target, HMAC verification header, retention window, and JSON validation rules.
+                    Set the replay URL, signature header, how long to keep events, and data check rules.
                   </p>
                 </div>
                 <Button variant="secondary" size="sm" onClick={() => setEditOpen(true)}>
@@ -967,45 +967,45 @@ export function EndpointDetailPage() {
               </div>
 
               <dl className="grid sm:grid-cols-2 gap-3 text-xs font-mono">
-                <div className="rounded-lg border border-[#1e2736] bg-[#090c12] p-3">
+                <div className="rounded-lg border border-[#22252B] bg-[#0B0C0E] p-3">
                   <dt className="text-slate-500 text-[10px] uppercase">Slug</dt>
                   <dd className="mt-1 text-slate-200">{endpoint.slug}</dd>
                 </div>
-                <div className="rounded-lg border border-[#1e2736] bg-[#090c12] p-3">
-                  <dt className="text-slate-500 text-[10px] uppercase">Retention</dt>
+                <div className="rounded-lg border border-[#22252B] bg-[#0B0C0E] p-3">
+                  <dt className="text-slate-500 text-[10px] uppercase">Keep events for</dt>
                   <dd className="mt-1 text-slate-200">{endpoint.retentionDays ?? 30} days</dd>
                 </div>
-                <div className="rounded-lg border border-[#1e2736] bg-[#090c12] p-3 sm:col-span-2">
+                <div className="rounded-lg border border-[#22252B] bg-[#0B0C0E] p-3 sm:col-span-2">
                   <dt className="text-slate-500 text-[10px] uppercase">Default Replay URL</dt>
                   <dd className="mt-1 text-slate-200 break-all">
                     {endpoint.destinationUrl || 'Not configured'}
                   </dd>
                 </div>
-                <div className="rounded-lg border border-[#1e2736] bg-[#090c12] p-3">
-                  <dt className="text-slate-500 text-[10px] uppercase">HMAC Verification</dt>
+                <div className="rounded-lg border border-[#22252B] bg-[#0B0C0E] p-3">
+                  <dt className="text-slate-500 text-[10px] uppercase">Verify Signature</dt>
                   <dd className="mt-1 text-slate-200">
                     {endpoint.signatureConfig?.enabled
                       ? `Enabled (${endpoint.signatureConfig.headerName})`
                       : 'Disabled'}
                   </dd>
                 </div>
-                <div className="rounded-lg border border-[#1e2736] bg-[#090c12] p-3">
+                <div className="rounded-lg border border-[#22252B] bg-[#0B0C0E] p-3">
                   <dt className="text-slate-500 text-[10px] uppercase">Secret Hint</dt>
                   <dd className="mt-1 text-slate-200">{endpoint.signatureConfig?.secretHint || '—'}</dd>
                 </div>
               </dl>
             </div>
 
-            <div className="rounded-xl border border-[#1e2736] bg-[#0d1118] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="rounded-xl border border-[#22252B] bg-[#111317] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h3 className="text-sm font-semibold text-white">Rotate HMAC signing secret</h3>
+                <h3 className="text-sm font-semibold text-white">Replace signing secret</h3>
                 <p className="mt-0.5 text-xs text-slate-400">
-                  Immediately invalidates the previous secret and displays the new secret once.
+                  Stops accepting the old secret right away and shows the new secret once.
                 </p>
               </div>
               <Button variant="secondary" size="sm" loading={rotatingSecret} onClick={handleRotateSecret}>
                 <KeyRound className="w-3.5 h-3.5" />
-                Rotate secret
+                New secret
               </Button>
             </div>
 
@@ -1013,7 +1013,7 @@ export function EndpointDetailPage() {
               <div>
                 <h3 className="text-sm font-semibold text-rose-200">Delete endpoint</h3>
                 <p className="mt-0.5 text-xs text-rose-200/70">
-                  Stops ingestion immediately and queues async cleanup of all captured events and deliveries.
+                  Stops accepting requests right away and deletes all saved events and deliveries in the background.
                 </p>
               </div>
               <Button variant="danger" size="sm" onClick={() => setDeleteConfirmOpen(true)}>

@@ -81,15 +81,15 @@ export function JsonViewer({ data, rawText, title, maxHeight = '28rem' }) {
 
   if (!raw) {
     return (
-      <div className="rounded-lg border border-[#1e2736] bg-[#0a0d14] px-4 py-8 text-center text-xs text-slate-500 font-mono">
+      <div className="rounded-lg border border-[#22252B] bg-[#0D0F12] px-4 py-8 text-center text-xs text-slate-500 font-mono">
         Empty body
       </div>
     );
   }
 
   return (
-    <div className="rounded-lg border border-[#1e2736] bg-[#0a0d14] overflow-hidden">
-      <div className="flex items-center justify-between gap-2 border-b border-[#1e2736] bg-[#0f141e] px-3 py-1.5">
+    <div className="rounded-lg border border-[#22252B] bg-[#0D0F12] overflow-hidden">
+      <div className="flex items-center justify-between gap-2 border-b border-[#22252B] bg-[#14161B] px-3 py-1.5">
         <div className="flex items-center gap-2 min-w-0">
           <span className="font-mono text-[11px] text-slate-400 truncate">
             {title || (isJson ? 'application/json' : 'text/plain')}
@@ -102,13 +102,13 @@ export function JsonViewer({ data, rawText, title, maxHeight = '28rem' }) {
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           {isJson && (
-            <div className="inline-flex rounded border border-[#2b374d] bg-[#090c12] p-0.5 text-[10px] font-mono">
+            <div className="inline-flex rounded border border-[#32363F] bg-[#0B0C0E] p-0.5 text-[10px] font-mono">
               <button
                 type="button"
                 onClick={() => setMode('pretty')}
                 className={`px-2 py-0.5 rounded transition-colors ${
                   mode === 'pretty'
-                    ? 'bg-[#1e293b] text-white'
+                    ? 'bg-[#262A33] text-white'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
@@ -119,7 +119,7 @@ export function JsonViewer({ data, rawText, title, maxHeight = '28rem' }) {
                 onClick={() => setMode('raw')}
                 className={`px-2 py-0.5 rounded transition-colors ${
                   mode === 'raw'
-                    ? 'bg-[#1e293b] text-white'
+                    ? 'bg-[#262A33] text-white'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >

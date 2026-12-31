@@ -48,15 +48,15 @@ export function ToastProvider({ children }) {
         {toasts.map((t) => {
           const styles =
             t.type === 'success'
-              ? 'border-emerald-500/40 bg-[#0d1614] text-emerald-100'
+              ? 'border-yellow-500/40 bg-[#16140c] text-yellow-100'
               : t.type === 'error'
                 ? 'border-rose-500/40 bg-[#1a1012] text-rose-100'
-                : 'border-[#2b374d] bg-[#111722] text-[#e6ecf5]';
+                : 'border-[#32363F] bg-[#16181D] text-[#F2F4F8]';
           const Icon =
             t.type === 'success' ? CheckCircle2 : t.type === 'error' ? AlertCircle : Info;
           const iconColor =
             t.type === 'success'
-              ? 'text-emerald-400'
+              ? 'text-yellow-400'
               : t.type === 'error'
                 ? 'text-rose-400'
                 : 'text-sky-400';

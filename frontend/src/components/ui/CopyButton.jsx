@@ -12,10 +12,10 @@ export function CopyButton({ value, label, successMessage = 'Copied to clipboard
     try {
       await navigator.clipboard.writeText(String(value));
       setCopied(true);
-      toast.success(successMessage, { duration: 1800 });
-      setTimeout(() => setCopied(false), 1600);
+      toast.success(successMessage, { duration: 1600 });
+      setTimeout(() => setCopied(false), 1500);
     } catch {
-      toast.error('Clipboard permission denied');
+      toast.error('Clipboard access denied');
     }
   }
 
@@ -27,12 +27,12 @@ export function CopyButton({ value, label, successMessage = 'Copied to clipboard
       onClick={handleCopy}
       title={label || 'Copy'}
       aria-label={label || 'Copy to clipboard'}
-      className={`inline-flex items-center gap-1 rounded border border-[#2b374d] bg-[#111722] hover:bg-[#1a2436] text-[#93a1b5] hover:text-white transition-colors ${
+      className={`inline-flex items-center gap-1 rounded text-[#7E8694] hover:text-[#F2F4F8] hover:bg-[#1A1D24] transition-colors ${
         size === 'xs' ? 'px-1.5 py-0.5 text-[11px]' : 'px-2 py-1 text-xs'
       } ${className}`}
     >
       {copied ? (
-        <Check className={`${iconSize} text-emerald-400 shrink-0`} />
+        <Check className={`${iconSize} text-[#EAB308] shrink-0`} />
       ) : (
         <Copy className={`${iconSize} shrink-0`} />
       )}

@@ -11,8 +11,8 @@ function DiffSection({ title, diff }) {
   const total = addedEntries.length + removedEntries.length + modifiedEntries.length;
 
   return (
-    <div className="rounded-lg border border-[#1e2736] bg-[#0a0d14] overflow-hidden">
-      <div className="flex items-center justify-between border-b border-[#1e2736] bg-[#0f141e] px-3.5 py-2">
+    <div className="rounded-lg border border-[#22252B] bg-[#0D0F12] overflow-hidden">
+      <div className="flex items-center justify-between border-b border-[#22252B] bg-[#14161B] px-3.5 py-2">
         <span className="font-mono text-xs font-semibold text-slate-200">{title}</span>
         <span className="font-mono text-[11px] text-slate-400 tabular-nums">
           {total === 0 ? 'identical' : `${total} change${total === 1 ? '' : 's'}`}
@@ -24,12 +24,12 @@ function DiffSection({ title, diff }) {
           No differences found.
         </p>
       ) : (
-        <div className="divide-y divide-[#1e2736] font-mono text-xs">
+        <div className="divide-y divide-[#22252B] font-mono text-xs">
           {addedEntries.map(([key, value]) => (
-            <div key={`add-${key}`} className="flex items-start gap-3 px-3.5 py-2 bg-emerald-500/[0.06]">
-              <span className="text-emerald-400 font-bold shrink-0 select-none">+</span>
-              <span className="text-emerald-200 break-all shrink-0 min-w-[8rem] max-w-[40%]">{key}</span>
-              <span className="text-emerald-300/90 break-all flex-1">
+            <div key={`add-${key}`} className="flex items-start gap-3 px-3.5 py-2 bg-yellow-500/[0.06]">
+              <span className="text-yellow-400 font-bold shrink-0 select-none">+</span>
+              <span className="text-yellow-200 break-all shrink-0 min-w-[8rem] max-w-[40%]">{key}</span>
+              <span className="text-yellow-300/90 break-all flex-1">
                 {typeof value === 'string' ? value : JSON.stringify(value)}
               </span>
             </div>
@@ -54,8 +54,8 @@ function DiffSection({ title, diff }) {
                   <span className="text-[10px] uppercase text-rose-400 mr-1.5">left</span>
                   {typeof pair?.left === 'string' ? pair.left : JSON.stringify(pair?.left)}
                 </div>
-                <div className="rounded border border-emerald-500/20 bg-emerald-500/[0.06] px-2 py-1 text-emerald-200/90 break-all">
-                  <span className="text-[10px] uppercase text-emerald-400 mr-1.5">right</span>
+                <div className="rounded border border-yellow-500/20 bg-yellow-500/[0.06] px-2 py-1 text-yellow-200/90 break-all">
+                  <span className="text-[10px] uppercase text-yellow-400 mr-1.5">right</span>
                   {typeof pair?.right === 'string' ? pair.right : JSON.stringify(pair?.right)}
                 </div>
               </div>
@@ -77,7 +77,7 @@ export function CompareModal({ open, onClose, diff, leftEventId, rightEventId, l
     <Modal
       open={open}
       onClose={onClose}
-      title="Compare events"
+      title="Compare payloads"
       description={`Left: #${shortId(leftEventId, 10)}  vs  Right: #${shortId(rightEventId, 10)}`}
       maxWidth="max-w-4xl"
       footer={
@@ -89,7 +89,7 @@ export function CompareModal({ open, onClose, diff, leftEventId, rightEventId, l
     >
       {loading ? (
         <div className="py-12 text-center font-mono text-xs text-slate-400">
-          Computing structural diff…
+          Comparing payloads…
         </div>
       ) : !diff ? (
         <div className="py-12 text-center font-mono text-xs text-slate-500">
@@ -100,16 +100,16 @@ export function CompareModal({ open, onClose, diff, leftEventId, rightEventId, l
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex items-center gap-2 font-mono text-[11px] text-slate-400">
               <GitCompare className="w-3.5 h-3.5 text-sky-400" />
-              <span>Green = added in right · Red = removed · Amber = modified</span>
+              <span>Yellow = added in right · Red = removed · Amber = modified</span>
             </div>
-            <div className="inline-flex rounded-md border border-[#2b374d] bg-[#090c12] p-0.5 text-[11px] font-mono">
+            <div className="inline-flex rounded-md border border-[#32363F] bg-[#0B0C0E] p-0.5 text-[11px] font-mono">
               {['all', 'body', 'headers'].map((tab) => (
                 <button
                   key={tab}
                   type="button"
                   onClick={() => setFilter(tab)}
                   className={`px-2.5 py-1 rounded capitalize transition-colors ${
-                    filter === tab ? 'bg-[#1a2436] text-white' : 'text-slate-400 hover:text-slate-200'
+                    filter === tab ? 'bg-[#1F232B] text-white' : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
                   {tab}
@@ -118,8 +118,8 @@ export function CompareModal({ open, onClose, diff, leftEventId, rightEventId, l
             </div>
           </div>
 
-          {showBody && <DiffSection title="Body Diff" diff={diff.bodyDiff} />}
-          {showHeaders && <DiffSection title="Headers Diff" diff={diff.headersDiff} />}
+          {showBody && <DiffSection title="Body changes" diff={diff.bodyDiff} />}
+          {showHeaders && <DiffSection title="Header changes" diff={diff.headersDiff} />}
         </div>
       )}
     </Modal>

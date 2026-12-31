@@ -31,9 +31,9 @@ export function Modal({ open, onClose, title, description, maxWidth = 'max-w-xl'
         aria-hidden="true"
       />
       <div
-        className={`relative z-10 w-full ${maxWidth} rounded-xl border border-[#2b374d] bg-[#0d1118] shadow-2xl shadow-black/60 flex flex-col max-h-[90vh]`}
+        className={`relative z-10 w-full ${maxWidth} rounded-xl border border-[#32363F] bg-[#111317] shadow-2xl shadow-black/60 flex flex-col max-h-[90vh]`}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-[#1e2736] px-5 py-4 shrink-0">
+        <div className="flex items-start justify-between gap-4 border-b border-[#22252B] px-5 py-4 shrink-0">
           <div className="min-w-0">
             <h2 className="text-base font-semibold text-white tracking-tight">{title}</h2>
             {description && <p className="mt-1 text-xs text-slate-400">{description}</p>}
@@ -42,7 +42,7 @@ export function Modal({ open, onClose, title, description, maxWidth = 'max-w-xl'
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="rounded-md p-1 text-slate-400 hover:bg-[#1a2436] hover:text-white transition-colors"
+            className="rounded-md p-1 text-slate-400 hover:bg-[#1F232B] hover:text-white transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -51,7 +51,7 @@ export function Modal({ open, onClose, title, description, maxWidth = 'max-w-xl'
         <div className="overflow-y-auto px-5 py-4 flex-1">{children}</div>
 
         {footer && (
-          <div className="flex items-center justify-end gap-2 border-t border-[#1e2736] bg-[#0a0d14] px-5 py-3 rounded-b-xl shrink-0">
+          <div className="flex items-center justify-end gap-2 border-t border-[#22252B] bg-[#0D0F12] px-5 py-3 rounded-b-xl shrink-0">
             {footer}
           </div>
         )}

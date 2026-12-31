@@ -17,7 +17,7 @@ export function SecretOnceBanner({ secret, endpointName, onDismiss }) {
               Signing secret for {endpointName || 'endpoint'} — copy it now
             </h3>
             <p className="mt-0.5 text-[11px] text-amber-200/75 leading-relaxed">
-              This secret is stored encrypted and will never be shown again. Store it in your environment variables before dismissing.
+              This secret is saved securely and will not be shown again. Copy it now before closing this notice.
             </p>
           </div>
         </div>

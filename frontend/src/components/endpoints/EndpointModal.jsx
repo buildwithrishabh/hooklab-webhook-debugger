@@ -112,11 +112,11 @@ export function EndpointModal({ open, onClose, initialEndpoint = null, onSubmit,
     <Modal
       open={open}
       onClose={onClose}
-      title={isEdit ? 'Edit endpoint' : 'Create webhook endpoint'}
+      title={isEdit ? 'Edit endpoint' : 'Create endpoint'}
       description={
         isEdit
-          ? 'Changes invalidate the Redis endpoint cache immediately.'
-          : 'A unique ingestion URL and encrypted HMAC secret will be generated.'
+          ? 'Updates take effect right away.'
+          : 'Creates a unique webhook URL and a signing secret.'
       }
       maxWidth="max-w-2xl"
       footer={
@@ -150,7 +150,7 @@ export function EndpointModal({ open, onClose, initialEndpoint = null, onSubmit,
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Stripe Payments (Staging)"
-              className="w-full rounded-lg border border-[#2b374d] bg-[#090c12] px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+              className="w-full rounded-lg border border-[#32363F] bg-[#0B0C0E] px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-yellow-500 focus:outline-none"
             />
           </div>
 
@@ -165,7 +165,7 @@ export function EndpointModal({ open, onClose, initialEndpoint = null, onSubmit,
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Captures checkout and invoice events for local testing"
-              className="w-full rounded-lg border border-[#2b374d] bg-[#090c12] px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+              className="w-full rounded-lg border border-[#32363F] bg-[#0B0C0E] px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-yellow-500 focus:outline-none"
             />
           </div>
 
@@ -179,21 +179,21 @@ export function EndpointModal({ open, onClose, initialEndpoint = null, onSubmit,
               value={destinationUrl}
               onChange={(e) => setDestinationUrl(e.target.value)}
               placeholder="https://staging.example.com/webhooks/stripe"
-              className="w-full rounded-lg border border-[#2b374d] bg-[#090c12] px-3 py-2 font-mono text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+              className="w-full rounded-lg border border-[#32363F] bg-[#0B0C0E] px-3 py-2 font-mono text-xs text-white placeholder-slate-500 focus:border-yellow-500 focus:outline-none"
             />
             <p className="mt-1 text-[11px] text-slate-500">
-              Optional. SSRF-validated target used as default when replaying events.
+              Optional. The default URL where events are sent when you click Replay.
             </p>
           </div>
         </div>
 
         {/* Signature Verification */}
-        <div className="rounded-lg border border-[#1e2736] bg-[#0a0d14] p-3.5 space-y-3">
+        <div className="rounded-lg border border-[#22252B] bg-[#0D0F12] p-3.5 space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold text-slate-200">HMAC-SHA256 Signature Verification</p>
+              <p className="text-xs font-semibold text-slate-200">Verify Signature (HMAC-SHA256)</p>
               <p className="text-[11px] text-slate-500">
-                Verify incoming requests against this endpoint&apos;s secret. Invalid requests are still captured.
+                Check that incoming requests are signed with this endpoint&apos;s secret. Requests with invalid signatures are still saved.
               </p>
             </div>
             <label className="relative inline-flex items-center cursor-pointer shrink-0">
@@ -203,7 +203,7 @@ export function EndpointModal({ open, onClose, initialEndpoint = null, onSubmit,
                 onChange={(e) => setSigEnabled(e.target.checked)}
                 className="sr-only peer"
               />
-              <div className="w-9 h-5 bg-[#1e293b] border border-[#2b374d] rounded-full peer peer-checked:bg-emerald-500/80 transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-transform peer-checked:after:translate-x-4" />
+              <div className="w-9 h-5 bg-[#262A33] border border-[#32363F] rounded-full peer peer-checked:bg-yellow-500/80 transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-transform peer-checked:after:translate-x-4" />
             </label>
           </div>
           {sigEnabled && (
@@ -218,7 +218,7 @@ export function EndpointModal({ open, onClose, initialEndpoint = null, onSubmit,
                   value={sigHeader}
                   onChange={(e) => setSigHeader(e.target.value)}
                   placeholder="x-webhook-signature"
-                  className="w-full rounded-md border border-[#2b374d] bg-[#090c12] px-2.5 py-1.5 font-mono text-xs text-white focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-md border border-[#32363F] bg-[#0B0C0E] px-2.5 py-1.5 font-mono text-xs text-white focus:border-yellow-500 focus:outline-none"
                 />
               </div>
               <div>
@@ -232,7 +232,7 @@ export function EndpointModal({ open, onClose, initialEndpoint = null, onSubmit,
                   max={90}
                   value={retentionDays}
                   onChange={(e) => setRetentionDays(e.target.value)}
-                  className="w-full rounded-md border border-[#2b374d] bg-[#090c12] px-2.5 py-1.5 font-mono text-xs text-white focus:border-emerald-500 focus:outline-none tabular-nums"
+                  className="w-full rounded-md border border-[#32363F] bg-[#0B0C0E] px-2.5 py-1.5 font-mono text-xs text-white focus:border-yellow-500 focus:outline-none tabular-nums"
                 />
               </div>
             </div>
@@ -249,19 +249,19 @@ export function EndpointModal({ open, onClose, initialEndpoint = null, onSubmit,
                 max={90}
                 value={retentionDays}
                 onChange={(e) => setRetentionDays(e.target.value)}
-                className="w-full rounded-md border border-[#2b374d] bg-[#090c12] px-2.5 py-1.5 font-mono text-xs text-white focus:border-emerald-500 focus:outline-none tabular-nums"
+                className="w-full rounded-md border border-[#32363F] bg-[#0B0C0E] px-2.5 py-1.5 font-mono text-xs text-white focus:border-yellow-500 focus:outline-none tabular-nums"
               />
             </div>
           )}
         </div>
 
         {/* Payload Validation Rules */}
-        <div className="rounded-lg border border-[#1e2736] bg-[#0a0d14] p-3.5 space-y-3">
+        <div className="rounded-lg border border-[#22252B] bg-[#0D0F12] p-3.5 space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold text-slate-200">JSON Payload Validation Rules</p>
+              <p className="text-xs font-semibold text-slate-200">Check Webhook Data</p>
               <p className="text-[11px] text-slate-500">
-                Dot-path assertions checked on every JSON webhook (e.g. <code className="text-slate-300">data.amount</code>).
+                Check specific fields in JSON requests (for example <code className="text-slate-300">data.amount</code>).
               </p>
             </div>
             <Button
@@ -283,7 +283,7 @@ export function EndpointModal({ open, onClose, initialEndpoint = null, onSubmit,
               {rules.map((rule, idx) => (
                 <div
                   key={idx}
-                  className="grid grid-cols-12 gap-2 items-center rounded-md border border-[#1e2736] bg-[#090c12] p-2"
+                  className="grid grid-cols-12 gap-2 items-center rounded-md border border-[#22252B] bg-[#0B0C0E] p-2"
                 >
                   <input
                     type="text"
@@ -291,13 +291,13 @@ export function EndpointModal({ open, onClose, initialEndpoint = null, onSubmit,
                     onChange={(e) => updateRule(idx, { field: e.target.value })}
                     placeholder="data.event"
                     aria-label="Field path"
-                    className="col-span-12 sm:col-span-4 rounded border border-[#2b374d] bg-[#0d1118] px-2 py-1 font-mono text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                    className="col-span-12 sm:col-span-4 rounded border border-[#32363F] bg-[#111317] px-2 py-1 font-mono text-xs text-white placeholder-slate-500 focus:border-yellow-500 focus:outline-none"
                   />
                   <select
                     value={rule.type}
                     onChange={(e) => updateRule(idx, { type: e.target.value })}
                     aria-label="Field type"
-                    className="col-span-5 sm:col-span-2 rounded border border-[#2b374d] bg-[#0d1118] px-2 py-1 font-mono text-xs text-white focus:border-emerald-500 focus:outline-none"
+                    className="col-span-5 sm:col-span-2 rounded border border-[#32363F] bg-[#111317] px-2 py-1 font-mono text-xs text-white focus:border-yellow-500 focus:outline-none"
                   >
                     {RULE_TYPES.map((t) => (
                       <option key={t} value={t}>
@@ -311,14 +311,14 @@ export function EndpointModal({ open, onClose, initialEndpoint = null, onSubmit,
                     onChange={(e) => updateRule(idx, { enumText: e.target.value })}
                     placeholder="enum: a, b"
                     aria-label="Allowed enum values"
-                    className="col-span-7 sm:col-span-3 rounded border border-[#2b374d] bg-[#0d1118] px-2 py-1 font-mono text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                    className="col-span-7 sm:col-span-3 rounded border border-[#32363F] bg-[#111317] px-2 py-1 font-mono text-xs text-white placeholder-slate-500 focus:border-yellow-500 focus:outline-none"
                   />
                   <label className="col-span-8 sm:col-span-2 flex items-center gap-1.5 text-[11px] text-slate-300 select-none">
                     <input
                       type="checkbox"
                       checked={rule.required}
                       onChange={(e) => updateRule(idx, { required: e.target.checked })}
-                      className="rounded border-[#2b374d] bg-[#0d1118] accent-emerald-500"
+                      className="rounded border-[#32363F] bg-[#111317] accent-yellow-500"
                     />
                     req
                   </label>

@@ -11,6 +11,9 @@ import { NotFoundPage } from './pages/NotFoundPage.jsx';
 const EndpointDetailPage = lazy(() =>
   import('./pages/EndpointDetailPage.jsx').then((m) => ({ default: m.EndpointDetailPage }))
 );
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage.jsx').then((m) => ({ default: m.SettingsPage }))
+);
 const AdminPage = lazy(() =>
   import('./pages/AdminPage.jsx').then((m) => ({ default: m.AdminPage }))
 );
@@ -70,6 +73,14 @@ export default function App() {
                 element={
                   <RequireAuth>
                     <EndpointDetailPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/settings"
+                element={
+                  <RequireAuth>
+                    <SettingsPage />
                   </RequireAuth>
                 }
               />
