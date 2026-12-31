@@ -354,6 +354,70 @@ describe('Phase 2 — Webhook ingestion, history & timeline', () => {
     expect(disabled.status).toBe(410);
   });
 
+  it('uses Redis cache on hit without querying MongoDB, handles malformed JSON and +json, and enforces raw-body limit without Content-Length', async () => {
+    const { app, slugCache } = createTestHarness();
+    const { Endpoint } = await import('../../src/modules/endpoints/endpoint.model.js');
+    const { token } = await registerUser(app, 'cache@example.com');
+    const ep = await createEndpoint(app, token, 'Cache Test');
+
+    // First request populates cache
+    const first = await request(app)
+      .post(`/hooks/${ep.slug}`)
+      .set('Content-Type', 'application/vnd.api+json')
+      .send('{"data":{"id":"1"}}');
+    expect(first.status).toBe(200);
+    expect(slugCache.has(ep.slug)).toBe(true);
+    expect(stores.events.get(first.body.eventId).parsedBody).toEqual({
+      data: { id: '1' },
+    });
+
+    // Second request MUST hit cache and skip Endpoint.findOne
+    const findSpy = vi.spyOn(Endpoint, 'findOne');
+    const malformed = await request(app)
+      .post(`/hooks/${ep.slug}`)
+      .set('Content-Type', 'application/json')
+      .send('{not valid json');
+    expect(malformed.status).toBe(200);
+    expect(findSpy).not.toHaveBeenCalled();
+    findSpy.mockRestore();
+
+    const malformedEvent = stores.events.get(malformed.body.eventId);
+    expect(malformedEvent.rawBody).toBe('{not valid json');
+    expect(malformedEvent.parsedBody).toBeNull();
+
+    // Chunked transfer encoding (no Content-Length) exceeding MAX_WEBHOOK_BODY_BYTES -> 413
+    const server = http.createServer(app);
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address();
+    try {
+      const status = await new Promise((resolve, reject) => {
+        const req = http.request(
+          {
+            hostname: '127.0.0.1',
+            port,
+            path: `/hooks/${ep.slug}`,
+            method: 'POST',
+            headers: {
+              'Content-Type': 'text/plain',
+              'Transfer-Encoding': 'chunked',
+            },
+          },
+          (res) => {
+            res.resume();
+            res.on('end', () => resolve(res.statusCode));
+          }
+        );
+        req.on('error', reject);
+        req.write('a'.repeat(testEnv.MAX_WEBHOOK_BODY_BYTES - 10));
+        req.write('b'.repeat(50));
+        req.end();
+      });
+      expect(status).toBe(413);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
   it('supports pagination, method filter, search, owner isolation, first-view inspection, and timeline', async () => {
     const { app } = createTestHarness();
     const owner = await registerUser(app, 'owner@example.com', 'Owner');

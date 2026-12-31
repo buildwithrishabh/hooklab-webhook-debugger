@@ -147,4 +147,91 @@ describe('Real MongoDB integration — indexes & constraints', () => {
     expect(timelineTtl?.expireAfterSeconds).toBe(0);
     expect(deliveryTtl?.expireAfterSeconds).toBe(0);
   });
+
+  it('aggregates up to 25 unique failed events using ObjectId matching without starvation from 60 newer failures', async () => {
+    const ownerId = new mongoose.Types.ObjectId();
+    const endpointId = new mongoose.Types.ObjectId();
+    const otherOwnerId = new mongoose.Types.ObjectId();
+    const expiresAt = new Date(Date.now() + 86400_000);
+    const baseTime = Date.now();
+
+    // Seed 25 older unique failed events
+    const olderDocs = [];
+    for (let i = 0; i < 25; i += 1) {
+      olderDocs.push({
+        eventId: new mongoose.Types.ObjectId(),
+        endpointId,
+        ownerId,
+        targetUrl: 'https://hooks.example.com/a',
+        idempotencyKey: `older-${i}`,
+        status: 'failed',
+        createdAt: new Date(baseTime - 10_000 + i),
+        expiresAt,
+      });
+    }
+
+    // Seed 1 noisy event with 60 newer failed deliveries
+    const noisyEventId = new mongoose.Types.ObjectId();
+    const noisyDocs = [];
+    for (let i = 0; i < 60; i += 1) {
+      noisyDocs.push({
+        eventId: noisyEventId,
+        endpointId,
+        ownerId,
+        targetUrl: 'https://hooks.example.com/a',
+        idempotencyKey: `noisy-${i}`,
+        status: 'failed',
+        createdAt: new Date(baseTime + i),
+        expiresAt,
+      });
+    }
+
+    // Seed non-matching records (succeeded & different owner)
+    const ignoredDocs = [
+      {
+        eventId: new mongoose.Types.ObjectId(),
+        endpointId,
+        ownerId,
+        targetUrl: 'https://hooks.example.com/a',
+        idempotencyKey: 'ignored-succeeded',
+        status: 'succeeded',
+        createdAt: new Date(baseTime + 500),
+        expiresAt,
+      },
+      {
+        eventId: new mongoose.Types.ObjectId(),
+        endpointId,
+        ownerId: otherOwnerId,
+        targetUrl: 'https://hooks.example.com/a',
+        idempotencyKey: 'ignored-other-owner',
+        status: 'failed',
+        createdAt: new Date(baseTime + 600),
+        expiresAt,
+      },
+    ];
+
+    await Delivery.insertMany([...olderDocs, ...noisyDocs, ...ignoredDocs]);
+
+    // Same aggregation pipeline used in delivery.controller.js:replayFailedDeliveries
+    const groups = await Delivery.aggregate([
+      { $match: { endpointId, ownerId, status: 'failed' } },
+      { $sort: { createdAt: -1 } },
+      { $group: { _id: '$eventId', latestFailedAt: { $first: '$createdAt' } } },
+      { $sort: { latestFailedAt: -1 } },
+      { $limit: 25 },
+    ]).exec();
+
+    expect(groups).toHaveLength(25);
+    const ids = new Set(groups.map((g) => String(g._id)));
+    expect(ids.size).toBe(25);
+    expect(String(groups[0]._id)).toBe(String(noisyEventId));
+    expect(new Date(groups[0].latestFailedAt).getTime()).toBe(baseTime + 59);
+
+    // Passing string IDs instead of ObjectId MUST NOT match in real MongoDB
+    const stringGroups = await Delivery.aggregate([
+      { $match: { endpointId: String(endpointId), ownerId: String(ownerId), status: 'failed' } },
+      { $limit: 25 },
+    ]).exec();
+    expect(stringGroups).toHaveLength(0);
+  });
 });

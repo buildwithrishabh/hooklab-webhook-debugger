@@ -234,14 +234,34 @@ describe('Admin API (/api/v1/admin)', () => {
     userAuth = makeAuthHeader(regularUser);
   });
 
-  it('rejects unauthenticated requests with 401 and non-admin users with 403', async () => {
-    const unauth = await request(app).get('/api/v1/admin/stats');
-    expect(unauth.status).toBe(401);
+  it('rejects unauthenticated requests with 401 and non-admin or suspended users with 403 on all admin routes', async () => {
+    const routes = [
+      { method: 'get', path: '/api/v1/admin/stats' },
+      { method: 'get', path: '/api/v1/admin/users' },
+      { method: 'patch', path: `/api/v1/admin/users/${regularUser._id}/suspend`, body: { isSuspended: true } },
+      { method: 'get', path: '/api/v1/admin/health' },
+    ];
 
-    const forbidden = await request(app)
-      .get('/api/v1/admin/stats')
-      .set('Authorization', userAuth);
-    expect(forbidden.status).toBe(403);
+    for (const r of routes) {
+      const reqUnauth = request(app)[r.method](r.path);
+      if (r.body) reqUnauth.send(r.body);
+      const unauth = await reqUnauth;
+      expect(unauth.status, `${r.method.toUpperCase()} ${r.path} unauth`).toBe(401);
+
+      const reqForbidden = request(app)[r.method](r.path).set('Authorization', userAuth);
+      if (r.body) reqForbidden.send(r.body);
+      const forbidden = await reqForbidden;
+      expect(forbidden.status, `${r.method.toUpperCase()} ${r.path} non-admin`).toBe(403);
+    }
+
+    // Suspended admin must also be rejected with 403 by authenticate middleware
+    adminUser.isSuspended = true;
+    for (const r of routes) {
+      const reqSuspended = request(app)[r.method](r.path).set('Authorization', adminAuth);
+      if (r.body) reqSuspended.send(r.body);
+      const suspendedRes = await reqSuspended;
+      expect(suspendedRes.status, `${r.method.toUpperCase()} ${r.path} suspended admin`).toBe(403);
+    }
   });
 
   it('returns accurate platform stats for admins', async () => {

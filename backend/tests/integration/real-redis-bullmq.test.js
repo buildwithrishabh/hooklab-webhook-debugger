@@ -26,6 +26,13 @@ const redisAvailable = await checkTcp(
   parsedRedis.hostname,
   Number(parsedRedis.port || 6379)
 );
+const requireRedis = process.env.CI === 'true' || process.env.REQUIRE_REDIS === 'true';
+
+if (requireRedis && !redisAvailable) {
+  throw new Error(
+    `Redis is required when CI=true or REQUIRE_REDIS=true, but ${parsedRedis.hostname}:${parsedRedis.port || 6379} is unreachable.`
+  );
+}
 
 const TEST_PREFIX = `hooklab_it_${crypto.randomBytes(4).toString('hex')}`;
 const TEST_DB_NAME = `hooklab_bull_${crypto.randomBytes(4).toString('hex')}`;

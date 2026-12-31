@@ -72,17 +72,23 @@ vi.mock('../../src/modules/auth/refreshToken.model.js', () => ({
       return doc;
     },
     findOne: ({ tokenHash }) => query(stores.refreshTokens.get(tokenHash) ?? null),
-    findOneAndUpdate: ({ tokenHash }, update) => {
-      const doc = stores.refreshTokens.get(tokenHash);
-      if (!doc || doc.revokedAt) return query(null);
-      Object.assign(doc, update);
+    findOneAndUpdate: (filter, update) => {
+      const doc = stores.refreshTokens.get(filter.tokenHash);
+      if (!doc) return query(null);
+      if ('revokedAt' in filter && doc.revokedAt !== filter.revokedAt) {
+        return query(null);
+      }
+      if ('userId' in filter && String(doc.userId) !== String(filter.userId)) {
+        return query(null);
+      }
+      Object.assign(doc, update.$set ?? update);
       return query(doc);
     },
-    updateMany: ({ userId }, update) => {
+    updateMany: (filter, update) => {
       for (const doc of stores.refreshTokens.values()) {
-        if (String(doc.userId) === String(userId) && !doc.revokedAt) {
-          Object.assign(doc, update);
-        }
+        if ('userId' in filter && String(doc.userId) !== String(filter.userId)) continue;
+        if ('revokedAt' in filter && doc.revokedAt !== filter.revokedAt) continue;
+        Object.assign(doc, update.$set ?? update);
       }
       return query({ acknowledged: true });
     },
@@ -307,6 +313,48 @@ describe('Phase 1 — Auth lifecycle & token security', () => {
     });
     expect(login.status).toBe(403);
   });
+
+  it('logs out (revokes token & clears cookie), rejects missing cookie, and rejects expired refresh tokens', async () => {
+    const { app, refreshTokens } = createTestHarness();
+
+    // Missing cookie -> 401
+    const missingRes = await request(app).post('/api/v1/auth/refresh');
+    expect(missingRes.status).toBe(401);
+
+    const reg = await request(app).post('/api/v1/auth/register').send({
+      name: 'Logout User',
+      email: 'logout@example.com',
+      password: 'StrongPassword!123',
+    });
+    const cookie = extractRefreshCookie(reg);
+    expect(cookie).toBeTruthy();
+
+    // Logout revokes stored token and clears cookie
+    const logoutRes = await request(app)
+      .post('/api/v1/auth/logout')
+      .set('Cookie', cookie);
+    expect(logoutRes.status).toBe(200);
+    expect(logoutRes.body.data.loggedOut).toBe(true);
+    const setCookies = logoutRes.headers['set-cookie'] || [];
+    expect(setCookies.some((c) => c.startsWith('refreshToken=;'))).toBe(true);
+    expect([...refreshTokens.values()].every((t) => t.revokedAt instanceof Date)).toBe(true);
+
+    // Login again and force expiry on the issued refresh token
+    const loginRes = await request(app).post('/api/v1/auth/login').send({
+      email: 'logout@example.com',
+      password: 'StrongPassword!123',
+    });
+    const newCookie = extractRefreshCookie(loginRes);
+    const activeToken = [...refreshTokens.values()].find((t) => !t.revokedAt);
+    activeToken.expiresAt = new Date(Date.now() - 10_000);
+
+    const expiredRes = await request(app)
+      .post('/api/v1/auth/refresh')
+      .set('Cookie', newCookie);
+    expect(expiredRes.status).toBe(401);
+    expect(expiredRes.body.error.message).toMatch(/expired/i);
+    expect(activeToken.revokedAt).toBeInstanceOf(Date);
+  });
 });
 
 describe('Phase 1 — Endpoints CRUD, ownership isolation & secret redaction', () => {
@@ -367,6 +415,24 @@ describe('Phase 1 — Endpoints CRUD, ownership isolation & secret redaction', (
       .set('Authorization', `Bearer ${tokenA}`);
     expect(invalidId.status).toBe(422);
 
+    // PATCH updating signatureConfig must preserve secretEncrypted and secretHint
+    const storedBefore = stores.endpoints.get(epId);
+    const originalEncrypted = storedBefore.signatureConfig.secretEncrypted;
+    const originalHint = storedBefore.signatureConfig.secretHint;
+
+    const patched = await request(app)
+      .patch(`/api/v1/endpoints/${epId}`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        signatureConfig: { enabled: false, headerName: 'X-Custom-Sig' },
+      });
+    expect(patched.status).toBe(200);
+    expect(patched.body.data.endpoint.signatureConfig.enabled).toBe(false);
+    expect(patched.body.data.endpoint.signatureConfig.headerName).toBe('x-custom-sig');
+    expect(patched.body.data.endpoint.signatureConfig.secretHint).toBe(originalHint);
+    expect(patched.body.data.endpoint.signatureConfig.secretEncrypted).toBeUndefined();
+    expect(stores.endpoints.get(epId).signatureConfig.secretEncrypted).toBe(originalEncrypted);
+
     // Toggle disables endpoint & invalidates cache
     const toggled = await request(app)
       .post(`/api/v1/endpoints/${epId}/toggle`)
@@ -391,7 +457,7 @@ describe('Phase 1 — Endpoints CRUD, ownership isolation & secret redaction', (
       .delete(`/api/v1/endpoints/${epId}`)
       .set('Authorization', `Bearer ${tokenA}`);
     expect(del.status).toBe(200);
-    expect(invalidatedSlugs.filter((s) => s === slug).length).toBe(3);
+    expect(invalidatedSlugs.filter((s) => s === slug).length).toBe(4);
   });
 
   it('rejects SSRF destinationUrl on endpoint create and update', async () => {

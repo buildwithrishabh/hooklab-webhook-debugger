@@ -467,14 +467,26 @@ describe('Phase 3 — Delivery & cleanup job processors', () => {
       .send({});
     const deliveryId = replayRes.body.data.deliveryId;
 
-    vi.stubGlobal(
-      'fetch',
+    const fetchSpy = vi.fn(
       async () =>
         new Response('{"ok":true}', {
           status: 200,
           headers: { 'content-type': 'application/json' },
         })
     );
+    vi.stubGlobal('fetch', fetchSpy);
+
+    // Seed hop-by-hop headers on the stored event to verify they are stripped
+    const ev = stores.events.get(eventId);
+    ev.headers = {
+      ...ev.headers,
+      host: 'inbound.hooklab.test',
+      connection: 'keep-alive',
+      'content-length': '999',
+      'transfer-encoding': 'chunked',
+      'keep-alive': 'timeout=5',
+      'x-custom-trace': 'abc-123',
+    };
 
     const result = await processDeliveryJob({
       data: {
@@ -487,12 +499,56 @@ describe('Phase 3 — Delivery & cleanup job processors', () => {
     });
 
     expect(result.succeeded).toBe(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [calledUrl, calledInit] = fetchSpy.mock.calls[0];
+    expect(calledUrl).toBe('https://hooks.example.com/replay');
+    expect(calledInit.redirect).toBe('error');
+    expect(calledInit.method).toBe('POST');
+    expect(calledInit.body).toBe(ev.rawBody);
+    expect(calledInit.headers['x-hooklab-replay']).toBe('true');
+    expect(calledInit.headers['x-hooklab-event-id']).toBe(eventId);
+    expect(calledInit.headers['x-hooklab-delivery-id']).toBe(deliveryId);
+    expect(calledInit.headers['x-hooklab-attempt']).toBe('1');
+    expect(calledInit.headers['x-custom-trace']).toBe('abc-123');
+    for (const forbidden of ['host', 'connection', 'content-length', 'transfer-encoding', 'keep-alive']) {
+      expect(calledInit.headers[forbidden]).toBeUndefined();
+    }
+
     const stored = stores.deliveries.get(deliveryId);
     expect(stored.status).toBe('succeeded');
     expect(stored.attemptCount).toBe(1);
     expect(emitted).toHaveLength(1);
     expect(emitted[0].payload.status).toBe('succeeded');
     expect(stores.timelines.some((t) => t.type === 'delivery_succeeded')).toBe(true);
+  });
+
+  it('truncates outbound response body snippets to 4096 bytes', async () => {
+    const { app } = createTestHarness();
+    const { token, endpoint, eventId } = await seedOwnerEndpointAndEvent(app);
+
+    const replayRes = await request(app)
+      .post(`/api/v1/events/${eventId}/replays`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+    const deliveryId = replayRes.body.data.deliveryId;
+
+    const largeBody = 'A'.repeat(6000);
+    vi.stubGlobal('fetch', async () => new Response(largeBody, { status: 200 }));
+
+    await processDeliveryJob({
+      data: {
+        deliveryId,
+        eventId,
+        endpointId: endpoint.id,
+        targetUrl: 'https://hooks.example.com/replay',
+      },
+      opts: { attempts: 3 },
+    });
+
+    const stored = stores.deliveries.get(deliveryId);
+    expect(stored.status).toBe('succeeded');
+    expect(Buffer.byteLength(stored.attempts[0].responseBodySnippet, 'utf8')).toBe(4096);
+    expect(stored.attempts[0].responseBodySnippet).toBe('A'.repeat(4096));
   });
 
   it('fails immediately with UnrecoverableError on non-retryable 4xx', async () => {
