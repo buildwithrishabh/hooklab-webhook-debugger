@@ -10,7 +10,7 @@ const SHORTCUTS = [
   { key: '/', label: 'Focus event search input' },
   { key: 'j', label: 'Select next captured event' },
   { key: 'k', label: 'Select previous captured event' },
-  { key: 'r', label: 'Refresh event stream' },
+  { key: 'R', label: 'Replay selected event' },
   { key: '?', label: 'Open keyboard shortcuts dialog' },
   { key: 'Esc', label: 'Close active modal or dialog' },
 ];

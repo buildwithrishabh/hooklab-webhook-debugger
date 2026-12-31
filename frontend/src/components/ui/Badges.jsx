@@ -1,11 +1,22 @@
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Loader2,
+  MinusCircle,
+  Wifi,
+  WifiOff,
+  XCircle,
+} from 'lucide-react';
+
 const METHOD_STYLES = {
-  POST: 'text-sky-300 bg-sky-500/10 border-sky-500/25',
-  GET: 'text-emerald-300 bg-emerald-500/10 border-emerald-500/25',
-  PUT: 'text-amber-300 bg-amber-500/10 border-amber-500/25',
-  PATCH: 'text-amber-300 bg-amber-500/10 border-amber-500/25',
-  DELETE: 'text-rose-300 bg-rose-500/10 border-rose-500/25',
-  HEAD: 'text-zinc-300 bg-zinc-500/10 border-zinc-500/25',
-  OPTIONS: 'text-zinc-300 bg-zinc-500/10 border-zinc-500/25',
+  POST: 'text-sky-300 bg-sky-500/10 border-sky-500/30',
+  GET: 'text-emerald-300 bg-emerald-500/10 border-emerald-500/30',
+  PUT: 'text-amber-300 bg-amber-500/10 border-amber-500/30',
+  PATCH: 'text-amber-300 bg-amber-500/10 border-amber-500/30',
+  DELETE: 'text-rose-300 bg-rose-500/10 border-rose-500/30',
+  HEAD: 'text-zinc-200 bg-zinc-500/10 border-zinc-500/30',
+  OPTIONS: 'text-zinc-200 bg-zinc-500/10 border-zinc-500/30',
 };
 
 export function MethodBadge({ method, className = '' }) {
@@ -13,7 +24,7 @@ export function MethodBadge({ method, className = '' }) {
   const style = METHOD_STYLES[m] || METHOD_STYLES.OPTIONS;
   return (
     <span
-      className={`inline-flex items-center justify-center rounded border px-1.5 py-0.5 font-mono text-[10.5px] font-semibold uppercase tracking-wide whitespace-nowrap shrink-0 min-w-[3.25rem] tabular-nums ${style} ${className}`}
+      className={`inline-flex items-center justify-center rounded border px-1.5 py-0.5 font-mono text-xs font-semibold uppercase tracking-wide whitespace-nowrap shrink-0 min-w-[3.5rem] tabular-nums ${style} ${className}`}
     >
       {m}
     </span>
@@ -23,30 +34,31 @@ export function MethodBadge({ method, className = '' }) {
 export function SignatureBadge({ status }) {
   if (status === 'valid') {
     return (
-      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-emerald-400 whitespace-nowrap">
-        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+      <span className="inline-flex items-center gap-1 font-mono text-xs text-emerald-300 whitespace-nowrap">
+        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
         sig ok
       </span>
     );
   }
   if (status === 'invalid') {
     return (
-      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-rose-400 whitespace-nowrap">
-        <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+      <span className="inline-flex items-center gap-1 font-mono text-xs text-rose-300 whitespace-nowrap">
+        <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" aria-hidden="true" />
         sig invalid
       </span>
     );
   }
   if (status === 'missing') {
     return (
-      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-amber-400 whitespace-nowrap">
-        <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+      <span className="inline-flex items-center gap-1 font-mono text-xs text-amber-300 whitespace-nowrap">
+        <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
         sig missing
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center font-mono text-[11px] text-zinc-500 whitespace-nowrap">
+    <span className="inline-flex items-center gap-1 font-mono text-xs text-zinc-400 whitespace-nowrap">
+      <MinusCircle className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
       no sig
     </span>
   );
@@ -55,29 +67,31 @@ export function SignatureBadge({ status }) {
 export function ValidationBadge({ status }) {
   if (status === 'valid') {
     return (
-      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-emerald-400 whitespace-nowrap">
-        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+      <span className="inline-flex items-center gap-1 font-mono text-xs text-emerald-300 whitespace-nowrap">
+        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
         checks ok
       </span>
     );
   }
   if (status === 'invalid') {
     return (
-      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-rose-400 whitespace-nowrap">
-        <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+      <span className="inline-flex items-center gap-1 font-mono text-xs text-rose-300 whitespace-nowrap">
+        <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" aria-hidden="true" />
         checks failed
       </span>
     );
   }
   if (status === 'skipped_non_json') {
     return (
-      <span className="inline-flex items-center font-mono text-[11px] text-zinc-400 whitespace-nowrap">
+      <span className="inline-flex items-center gap-1 font-mono text-xs text-zinc-300 whitespace-nowrap">
+        <MinusCircle className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
         non-json
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center font-mono text-[11px] text-zinc-500 whitespace-nowrap">
+    <span className="inline-flex items-center gap-1 font-mono text-xs text-zinc-400 whitespace-nowrap">
+      <MinusCircle className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
       no checks
     </span>
   );
@@ -86,28 +100,33 @@ export function ValidationBadge({ status }) {
 export function DeliveryStatusBadge({ status }) {
   const styles = {
     succeeded: {
-      pill: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300',
-      dot: 'bg-emerald-400',
+      pill: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
+      Icon: CheckCircle2,
+      iconCls: 'text-emerald-400',
     },
     failed: {
-      pill: 'border-rose-500/25 bg-rose-500/10 text-rose-300',
-      dot: 'bg-rose-400',
+      pill: 'border-rose-500/30 bg-rose-500/10 text-rose-300',
+      Icon: XCircle,
+      iconCls: 'text-rose-400',
     },
     in_progress: {
-      pill: 'border-amber-500/25 bg-amber-500/10 text-amber-300',
-      dot: 'bg-amber-400 animate-live-dot',
+      pill: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
+      Icon: Loader2,
+      iconCls: 'text-amber-400 animate-spin',
     },
     queued: {
-      pill: 'border-zinc-500/25 bg-zinc-500/10 text-zinc-300',
-      dot: 'bg-zinc-400',
+      pill: 'border-zinc-500/30 bg-zinc-500/10 text-zinc-200',
+      Icon: Clock,
+      iconCls: 'text-zinc-300',
     },
   };
   const s = styles[status] || styles.queued;
+  const Icon = s.Icon;
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[10.5px] font-medium whitespace-nowrap ${s.pill}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-xs font-medium whitespace-nowrap ${s.pill}`}
     >
-      <span className={`w-1.5 h-1.5 rounded-full ${s.dot}`} />
+      <Icon className={`w-3.5 h-3.5 shrink-0 ${s.iconCls}`} aria-hidden="true" />
       {status}
     </span>
   );
@@ -116,16 +135,32 @@ export function DeliveryStatusBadge({ status }) {
 export function LiveIndicator({ state = 'offline' }) {
   const config =
     state === 'live'
-      ? { dot: 'bg-emerald-400 animate-live-dot', text: 'text-emerald-300 border-emerald-500/25 bg-emerald-500/10', label: 'Live' }
+      ? {
+          cls: 'text-emerald-300 border-emerald-500/30 bg-emerald-500/10',
+          Icon: Wifi,
+          iconCls: 'text-emerald-400',
+          label: 'Live',
+        }
       : state === 'connecting'
-        ? { dot: 'bg-amber-400 animate-live-dot', text: 'text-amber-300 border-amber-500/25 bg-amber-500/10', label: 'Connecting' }
-        : { dot: 'bg-zinc-500', text: 'text-zinc-400 border-white/10 bg-white/[0.03]', label: 'Offline' };
+        ? {
+            cls: 'text-amber-300 border-amber-500/30 bg-amber-500/10',
+            Icon: Loader2,
+            iconCls: 'text-amber-400 animate-spin',
+            label: 'Connecting',
+          }
+        : {
+            cls: 'text-amber-300 border-amber-500/35 bg-amber-500/10',
+            Icon: WifiOff,
+            iconCls: 'text-amber-400',
+            label: 'Disconnected',
+          };
 
+  const Icon = config.Icon;
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium whitespace-nowrap ${config.text}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium whitespace-nowrap ${config.cls}`}
     >
-      <span className={`w-1.5 h-1.5 rounded-full ${config.dot}`} />
+      <Icon className={`w-3.5 h-3.5 shrink-0 ${config.iconCls}`} aria-hidden="true" />
       {config.label}
     </span>
   );

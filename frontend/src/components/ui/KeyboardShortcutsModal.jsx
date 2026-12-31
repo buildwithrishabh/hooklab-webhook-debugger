@@ -5,7 +5,7 @@ const SHORTCUTS = [
   { keys: ['/'], description: 'Focus event search input' },
   { keys: ['j'], description: 'Select next webhook event' },
   { keys: ['k'], description: 'Select previous webhook event' },
-  { keys: ['r'], description: 'Refresh event stream' },
+  { keys: ['R'], description: 'Replay selected event' },
   { keys: ['?'], description: 'Toggle keyboard shortcuts dialog' },
   { keys: ['Esc'], description: 'Close active modal or dialog' },
 ];

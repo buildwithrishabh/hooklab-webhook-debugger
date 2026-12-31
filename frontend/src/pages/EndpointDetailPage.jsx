@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Activity,
+  AlertTriangle,
   ChevronLeft,
   ChevronRight,
   GitCompare,
@@ -13,6 +14,7 @@ import {
   Search,
   Settings,
   Trash2,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { api, isRequestAborted } from '../lib/api.js';
@@ -50,6 +52,14 @@ const METHODS = ['', 'POST', 'GET', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']
 const SIG_STATUSES = ['', 'valid', 'invalid', 'missing', 'not_configured'];
 const VAL_STATUSES = ['', 'valid', 'invalid', 'skipped_non_json', 'not_configured'];
 const DELIVERY_STATUSES = ['', 'queued', 'in_progress', 'succeeded', 'failed'];
+
+function getEventTypeFromPayload(event) {
+  const body = event?.parsedBody;
+  if (!body || typeof body !== 'object') return null;
+  if (typeof body.type === 'string' && body.type.trim()) return body.type.trim();
+  if (typeof body.event === 'string' && body.event.trim()) return body.event.trim();
+  return null;
+}
 
 export function EndpointDetailPage() {
   const { endpointId } = useParams();
@@ -92,6 +102,7 @@ export function EndpointDetailPage() {
   const [events, setEvents] = useState([]);
   const [eventsMeta, setEventsMeta] = useState({ page: 1, limit: 25, total: 0, totalPages: 1 });
   const [loadingEvents, setLoadingEvents] = useState(true);
+  const [eventsError, setEventsError] = useState(null);
   const [filters, setFilters] = useState({
     page: 1,
     method: '',
@@ -165,6 +176,7 @@ export function EndpointDetailPage() {
       eventsAbortRef.current = controller;
 
       if (!quiet) setLoadingEvents(true);
+      setEventsError(null);
       try {
         const res = await api.listEvents(
           endpointId,
@@ -183,7 +195,9 @@ export function EndpointDetailPage() {
         if (res.meta) setEventsMeta(res.meta);
       } catch (err) {
         if (isRequestAborted(err)) return;
-        toast.error(err.message || 'Failed to load events');
+        const msg = err.message || 'Failed to load events';
+        setEventsError(msg);
+        toast.error(msg);
       } finally {
         if (!controller.signal.aborted) {
           setLoadingEvents(false);
@@ -287,6 +301,13 @@ export function EndpointDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [endpointId]);
 
+  // Auto-select the newest event on load when no event is currently selected
+  useEffect(() => {
+    if (activeTab !== 'events' || loadingEvents || events.length === 0) return;
+    if (selectedEventId || searchParams.get('event')) return;
+    openEventDetail(events[0].id);
+  }, [activeTab, loadingEvents, events, selectedEventId, searchParams, openEventDetail]);
+
   useEffect(() => {
     return () => detailAbortRef.current?.abort();
   }, []);
@@ -372,7 +393,25 @@ export function EndpointDetailPage() {
     };
   }, [endpointId]);
 
-  // Keyboard shortcuts: j/k navigate events, / focus search, r refresh
+  // Manual reconnect using existing Socket.IO connection logic
+  const handleReconnect = useCallback(() => {
+    setSocketState('connecting');
+    const socket = connectSocket();
+    if (!socket) {
+      setSocketState('offline');
+      toast.error('Unable to reconnect — please sign in again.');
+      return;
+    }
+    if (socket.connected) {
+      socket.emit('endpoint:join', { endpointId }, (ack) => {
+        setSocketState(ack?.ok ? 'live' : 'offline');
+      });
+    } else {
+      socket.connect();
+    }
+  }, [endpointId, toast]);
+
+  // Keyboard shortcuts: j/k navigate events, / focus search, R replay selected event
   useEffect(() => {
     function onKeyDown(e) {
       const tag = document.activeElement?.tagName;
@@ -382,8 +421,11 @@ export function EndpointDetailPage() {
       if (e.key === '/') {
         e.preventDefault();
         searchInputRef.current?.focus();
-      } else if (e.key === 'r' && !e.metaKey && !e.ctrlKey) {
-        loadEvents(true);
+      } else if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (selectedEvent) {
+          e.preventDefault();
+          setReplayEvent(selectedEvent);
+        }
       } else if (e.key === 'j' || e.key === 'k') {
         if (events.length === 0) return;
         const idx = events.findIndex((ev) => ev.id === selectedEventId);
@@ -396,7 +438,7 @@ export function EndpointDetailPage() {
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTab, events, selectedEventId, openEventDetail, loadEvents]);
+  }, [activeTab, events, selectedEventId, selectedEvent, openEventDetail]);
 
   // Compare toggle
   function toggleCompareId(e, evId) {
@@ -604,6 +646,32 @@ export function EndpointDetailPage() {
           </div>
         </div>
 
+        {/* Disconnected live stream warning banner */}
+        {activeTab === 'events' && socketState === 'offline' && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200"
+          >
+            <div className="flex items-center gap-2.5">
+              <WifiOff className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
+              <span>
+                <strong className="font-semibold text-amber-100">Live stream disconnected.</strong>{' '}
+                New incoming webhook events may be missing until you reconnect or refresh.
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button variant="secondary" size="xs" onClick={() => loadEvents(true)}>
+                <RefreshCw className="w-3.5 h-3.5" />
+                Refresh
+              </Button>
+              <Button variant="primary" size="xs" onClick={handleReconnect}>
+                Reconnect
+              </Button>
+            </div>
+          </div>
+        )}
+
         {/* EVENTS TAB */}
         {activeTab === 'events' && (
           <div className="space-y-3">
@@ -703,19 +771,35 @@ export function EndpointDetailPage() {
               )}
             </div>
 
-            {/* Split Workbench */}
-            <div className="grid xl:grid-cols-12 gap-4 items-start">
+            {/* Split Workbench — stretched to bottom of window with independent scrolling */}
+            <div className="grid xl:grid-cols-12 gap-4 items-stretch">
               {/* Event Stream List */}
-              <div className="xl:col-span-5 rounded-xl border border-[#22252B] bg-[#111317] overflow-hidden">
-                <div className="flex items-center justify-between border-b border-[#22252B] bg-[#14161B] px-3.5 py-2 text-[11px] font-mono text-slate-400">
+              <div className="xl:col-span-5 flex flex-col rounded-xl border border-white/[0.08] bg-[#141417] overflow-hidden xl:h-[calc(100vh-14.5rem)] xl:min-h-[28rem]">
+                <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#0f0f11] px-3.5 py-2.5 text-xs font-mono text-zinc-300 shrink-0">
                   <span>Incoming Stream</span>
-                  <span className="tabular-nums">{eventsMeta.total} total</span>
+                  <span className="tabular-nums text-zinc-300">{eventsMeta.total} total</span>
                 </div>
 
                 {loadingEvents ? (
-                  <EventStreamSkeleton count={7} />
+                  <div className="flex-1 overflow-y-auto">
+                    <EventStreamSkeleton count={7} />
+                  </div>
+                ) : eventsError ? (
+                  <div className="flex-1 flex items-center justify-center p-6">
+                    <EmptyState
+                      icon={AlertTriangle}
+                      title="Failed to load events"
+                      description={eventsError}
+                      action={
+                        <Button variant="secondary" size="sm" onClick={() => loadEvents()}>
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          Retry
+                        </Button>
+                      }
+                    />
+                  </div>
                 ) : events.length === 0 ? (
-                  <div className="p-6">
+                  <div className="flex-1 flex items-center justify-center p-6">
                     <EmptyState
                       icon={Activity}
                       title="Waiting for webhooks"
@@ -730,21 +814,25 @@ export function EndpointDetailPage() {
                     />
                   </div>
                 ) : (
-                  <div className="divide-y divide-[#22252B] max-h-[calc(100vh-19rem)] overflow-y-auto">
+                  <div className="flex-1 divide-y divide-white/[0.06] overflow-y-auto min-h-[16rem]">
                     {events.map((ev) => {
                       const isSelected = selectedEventId === ev.id;
                       const isCompare = compareIds.includes(ev.id);
                       const isFresh = recentEventIds.has(ev.id);
+                      const eventType =
+                        getEventTypeFromPayload(ev) ||
+                        (selectedEvent?.id === ev.id ? getEventTypeFromPayload(selectedEvent) : null);
+
                       return (
                         <div
                           key={ev.id}
                           onClick={() => openEventDetail(ev.id)}
-                          className={`group flex items-start gap-2.5 px-3 py-2.5 cursor-pointer transition-colors ${
+                          className={`group flex items-start gap-2.5 px-3.5 py-3 cursor-pointer transition-colors ${
                             isFresh ? 'animate-row-enter ' : ''
                           }${
                             isSelected
-                              ? 'bg-yellow-500/[0.08] border-l-2 border-l-yellow-400'
-                              : 'hover:bg-[#16181D] border-l-2 border-l-transparent'
+                              ? 'bg-[#eab308]/[0.09] border-l-2 border-l-[#eab308]'
+                              : 'hover:bg-[#1c1c20]/70 border-l-2 border-l-transparent'
                           }`}
                         >
                           <input
@@ -754,26 +842,29 @@ export function EndpointDetailPage() {
                             onChange={() => {}}
                             title="Select for diff comparison"
                             aria-label={`Select event ${ev.id} for comparison`}
-                            className="mt-1 rounded border-[#32363F] bg-[#0B0C0E] accent-sky-400 cursor-pointer shrink-0"
+                            className="mt-1 rounded border-white/20 bg-[#09090b] accent-sky-400 cursor-pointer shrink-0"
                           />
-                          <div className="min-w-0 flex-1 space-y-1">
+                          <div className="min-w-0 flex-1 space-y-1.5">
                             <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <MethodBadge method={ev.method} />
-                                <span className="font-mono text-xs text-slate-200 truncate">
-                                  #{shortId(ev.id, 8)}
-                                </span>
-                              </div>
-                              <span className="font-mono text-[10px] text-slate-500 whitespace-nowrap tabular-nums">
+                              <span className="font-mono text-xs font-semibold text-zinc-100 truncate">
+                                {eventType || `#${shortId(ev.id, 8)}`}
+                              </span>
+                              <span className="font-mono text-xs text-zinc-300 whitespace-nowrap tabular-nums">
                                 {formatRelativeTime(ev.receivedAt)}
                               </span>
                             </div>
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <SignatureBadge status={ev.signatureStatus} />
-                              <ValidationBadge status={ev.validationStatus} />
-                              <span className="font-mono text-[10px] text-slate-500 tabular-nums ml-auto">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <MethodBadge method={ev.method} />
+                              <span className="font-mono text-xs text-zinc-300 tabular-nums">
+                                #{shortId(ev.id, 8)}
+                              </span>
+                              <span className="font-mono text-xs text-zinc-300 tabular-nums ml-auto">
                                 {formatBytes(ev.bodySizeBytes)}
                               </span>
+                            </div>
+                            <div className="flex items-center gap-3 flex-wrap">
+                              <SignatureBadge status={ev.signatureStatus} />
+                              <ValidationBadge status={ev.validationStatus} />
                             </div>
                           </div>
                         </div>
@@ -784,7 +875,7 @@ export function EndpointDetailPage() {
 
                 {/* Pagination */}
                 {eventsMeta.totalPages > 1 && (
-                  <div className="flex items-center justify-between border-t border-[#22252B] bg-[#0D0F12] px-3 py-2 font-mono text-[11px] text-slate-400">
+                  <div className="flex items-center justify-between border-t border-white/[0.08] bg-[#0f0f11] px-3.5 py-2 font-mono text-xs text-zinc-300 shrink-0">
                     <span className="tabular-nums">
                       Page {eventsMeta.page} / {eventsMeta.totalPages}
                     </span>
@@ -813,7 +904,7 @@ export function EndpointDetailPage() {
               </div>
 
               {/* Detail Inspector */}
-              <div className="xl:col-span-7 min-w-0">
+              <div className="xl:col-span-7 min-w-0 xl:h-[calc(100vh-14.5rem)] xl:min-h-[28rem]">
                 <EventDetailPanel
                   event={selectedEvent}
                   timeline={eventTimeline}
