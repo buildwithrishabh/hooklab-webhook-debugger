@@ -167,6 +167,7 @@ export const ingest = async (req, res, next) => {
         id: eventId,
         endpointId: String(endpointId),
         method: event.method,
+        path: event.path,
         contentType: event.contentType,
         signatureStatus: event.signatureStatus,
         validationStatus: event.validationStatus,
