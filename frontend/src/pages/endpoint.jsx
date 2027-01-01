@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import {
+  Activity,
   ArrowLeft,
   ArrowRight,
-  CalendarDays,
   CircleAlert,
+  Clock,
   GitCompare,
   KeyRound,
   Pause,
@@ -13,6 +14,7 @@ import {
   RotateCcw,
   Settings2,
   ShieldCheck,
+  SlidersHorizontal,
   Trash2,
   Webhook,
   X,
@@ -39,6 +41,7 @@ import {
   Select,
   SkeletonList,
   Spinner,
+  StatCard,
   Tabs,
   relative,
   shortId,
@@ -49,6 +52,32 @@ import { EndpointForm } from '../components/endpoint-form.jsx';
 import { Shell } from '../components/shell.jsx';
 
 const METHODS = ['', 'POST', 'GET', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
+
+const STATUS_LABELS = {
+  not_configured: 'Not configured',
+  skipped_non_json: 'Skipped',
+  in_progress: 'In progress',
+  valid: 'Valid',
+  invalid: 'Invalid',
+  missing: 'Missing',
+  queued: 'Queued',
+  succeeded: 'Succeeded',
+  failed: 'Failed',
+};
+
+function formatStatus(value) {
+  if (!value) return '—';
+  return STATUS_LABELS[value] || String(value).replace(/_/g, ' ');
+}
+
+function shortTime(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.valueOf())) return '—';
+  const delta = Date.now() - date.getTime();
+  if (delta >= 0 && delta < 86400000 * 2) return relative(value);
+  return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(date);
+}
 
 function dateValue(value, end = false) {
   if (!value) return undefined;
@@ -117,6 +146,10 @@ export function EndpointPage() {
   const [deliveryDetail, setDeliveryDetail] = useState(null);
   const [socketState, setSocketState] = useState('connecting');
   const [socketNonce, setSocketNonce] = useState(0);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [compareMode, setCompareMode] = useState(false);
+  const [toggling, setToggling] = useState(false);
+  const searchWrapRef = useRef(null);
 
   const params = useMemo(
     () => ({
@@ -384,6 +417,34 @@ export function EndpointPage() {
     }
   }
 
+  useEffect(() => {
+    const onKey = (event) => {
+      const tag = document.activeElement?.tagName;
+      const inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable;
+      if (event.key === 'Escape' && selected && !editOpen && !rotateOpen && !deleteOpen && !replayTarget && !batchOpen && !deliveryDetail) {
+        setSelected(null);
+        return;
+      }
+      if (inField) return;
+      if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && tab === 'events') {
+        event.preventDefault();
+        searchWrapRef.current?.querySelector('input')?.focus();
+        return;
+      }
+      if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && selected && tab === 'events' && events.length > 0) {
+        const idx = events.findIndex((x) => x.id === selected.id);
+        if (idx === -1) return;
+        const nextIdx = event.key === 'ArrowDown' ? idx + 1 : idx - 1;
+        if (nextIdx >= 0 && nextIdx < events.length) {
+          event.preventDefault();
+          openEvent(events[nextIdx].id);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selected, tab, events, editOpen, rotateOpen, deleteOpen, replayTarget, batchOpen, deliveryDetail]);
+
   if (loading) {
     return (
       <Shell title="Endpoint">
@@ -397,6 +458,38 @@ export function EndpointPage() {
 
   const receiver = endpoint.webhookUrl;
   const eventCountBadge = endpoint.eventCount ?? meta.total ?? 0;
+  const activeFilterCount = [
+    filter.method,
+    filter.signatureStatus,
+    filter.validationStatus,
+    filter.from,
+    filter.to,
+  ].filter(Boolean).length;
+
+  function clearFilters() {
+    setFilter({
+      search: '',
+      method: '',
+      signatureStatus: '',
+      validationStatus: '',
+      from: '',
+      to: '',
+    });
+  }
+
+  async function toggleEnabled() {
+    if (toggling) return;
+    setToggling(true);
+    try {
+      const r = await api.toggleEndpoint(id, !endpoint.isEnabled);
+      setEndpoint(r.data.endpoint);
+      toast.success(endpoint.isEnabled ? 'Endpoint paused.' : 'Endpoint enabled.');
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setToggling(false);
+    }
+  }
 
   return (
     <Shell
@@ -412,11 +505,13 @@ export function EndpointPage() {
             }
           >
             <span className={`health-dot ${socketState}`} aria-hidden="true" />
-            {socketState === 'live'
-              ? 'Stream live'
-              : socketState === 'connecting'
-                ? 'Stream connecting'
-                : 'Stream offline'}
+            <span className="socket-label-text">
+              {socketState === 'live'
+                ? 'Live'
+                : socketState === 'connecting'
+                  ? 'Connecting'
+                  : 'Offline'}
+            </span>
             {socketState === 'offline' && (
               <button
                 type="button"
@@ -431,64 +526,103 @@ export function EndpointPage() {
             )}
           </span>
           <Button
+            className="ep-refresh-btn"
+            aria-label="Refresh"
             onClick={() =>
               tab === 'events' ? loadEvents() : tab === 'deliveries' ? loadDeliveries() : loadEndpoint()
             }
           >
-            <RefreshCw size={14} />
-            Refresh
+            <RefreshCw size={14} className={busy ? 'icon-spin' : ''} aria-hidden="true" />
+            <span className="ep-refresh-text">Refresh</span>
           </Button>
         </>
       }
     >
       <div className="page-wrap endpoint-page">
-        <div className="ep-detail-bar">
-          <div className="ep-detail-bar-left">
-            <Link to="/dashboard" className="button ghost small" style={{ paddingLeft: 4, paddingRight: 6 }}>
-              <ArrowLeft size={14} />
-              Endpoints
-            </Link>
-            <span className={`ep-status ${endpoint.isEnabled ? 'on' : 'off'}`} aria-hidden="true" />
-            <h1>{endpoint.name}</h1>
-            <Badge tone={endpoint.isEnabled ? 'good' : 'neutral'}>
-              {endpoint.isEnabled ? 'Enabled' : 'Paused'}
-            </Badge>
-            <span className="ep-detail-slug">
-              <code title={receiver}>/hooks/{endpoint.slug}</code>
-              <CopyText value={receiver}>Copy URL</CopyText>
-            </span>
+        <div className="ep-breadcrumb">
+          <Link to="/dashboard" className="ep-back-link">
+            <ArrowLeft size={14} aria-hidden="true" />
+            Endpoints
+          </Link>
+        </div>
+
+        <header className="ep-hero">
+          <div className="ep-hero-main">
+            <div className="ep-hero-title-row">
+              <h1>{endpoint.name}</h1>
+              <Badge tone={endpoint.isEnabled ? 'good' : 'neutral'}>
+                {endpoint.isEnabled ? 'Enabled' : 'Paused'}
+              </Badge>
+            </div>
+            {endpoint.description && <p className="ep-hero-desc">{endpoint.description}</p>}
           </div>
 
-          <div className="ep-detail-bar-right">
-            <span className="ep-detail-meta">
-              {(endpoint.eventCount || 0).toLocaleString()} events ·{' '}
-              {endpoint.signatureConfig?.enabled ? 'HMAC' : 'No sig'} · {endpoint.retentionDays}d
-            </span>
+          <div className="ep-hero-actions">
             <Button
-              size="small"
-              onClick={async () => {
-                try {
-                  const r = await api.toggleEndpoint(id, !endpoint.isEnabled);
-                  setEndpoint(r.data.endpoint);
-                  toast.success(endpoint.isEnabled ? 'Endpoint paused.' : 'Endpoint enabled.');
-                } catch (e) {
-                  toast.error(e.message);
-                }
-              }}
+              kind="secondary"
+              loading={toggling}
+              onClick={toggleEnabled}
             >
               {endpoint.isEnabled ? (
                 <>
-                  <Pause size={13} />
+                  <Pause size={14} aria-hidden="true" />
                   Pause
                 </>
               ) : (
                 <>
-                  <Play size={13} />
+                  <Play size={14} aria-hidden="true" />
                   Enable
                 </>
               )}
             </Button>
+            <Button
+              kind="primary"
+              onClick={() => setEditOpen(true)}
+            >
+              <Settings2 size={14} aria-hidden="true" />
+              Edit endpoint
+            </Button>
           </div>
+        </header>
+
+        <div className="ep-url-bar">
+          <span className="ep-url-label">Webhook URL</span>
+          <code className="ep-url-code ep-url-full" title={receiver}>{receiver}</code>
+          <code className="ep-url-code ep-url-short" title={receiver}>/hooks/{endpoint.slug}</code>
+          <CopyText value={receiver} label="Copy webhook URL">Copy URL</CopyText>
+        </div>
+
+        <div className="stat-grid ep-stat-grid">
+          <StatCard
+            label="Events captured"
+            value={eventCountBadge}
+            detail={
+              endpoint.lastEventAt
+                ? `Last received ${relative(endpoint.lastEventAt).replace(/^./, (c) => c.toLowerCase())}`
+                : 'No events received yet'
+            }
+            icon={Activity}
+          />
+          <StatCard
+            label="Signature verification"
+            value={endpoint.signatureConfig?.enabled ? 'Enabled' : 'Off'}
+            detail={
+              endpoint.signatureConfig?.enabled
+                ? `Header: ${endpoint.signatureConfig.headerName}`
+                : 'Enable HMAC in Configuration'
+            }
+            icon={ShieldCheck}
+          />
+          <StatCard
+            label="Retention"
+            value={`${endpoint.retentionDays}d`}
+            detail={
+              endpoint.validationRules?.length
+                ? `${endpoint.validationRules.length} payload rule${endpoint.validationRules.length === 1 ? '' : 's'} active`
+                : 'No payload rules configured'
+            }
+            icon={Clock}
+          />
         </div>
 
         {secret && (
@@ -501,9 +635,9 @@ export function EndpointPage() {
               <p>This value will not be shown again after you leave this page.</p>
               <code>{secret}</code>
             </div>
-            <CopyText value={secret}>Copy secret</CopyText>
-            <button className="dismiss" onClick={() => setSecret('')} aria-label="Dismiss">
-              ×
+            <CopyText value={secret} label="Copy signing secret">Copy secret</CopyText>
+            <button type="button" className="dismiss" onClick={() => setSecret('')} aria-label="Dismiss signing secret banner">
+              <X size={16} aria-hidden="true" />
             </button>
           </div>
         )}
@@ -521,84 +655,176 @@ export function EndpointPage() {
 
         {tab === 'events' && (
           <section className="stream-section">
-            <div className="filter-panel">
-              <div className="filter-row">
+            <div className="ep-toolbar">
+              <div ref={searchWrapRef} className="ep-search-wrap">
                 <SearchInput
                   value={filter.search}
                   onChange={(search) => setFilter((f) => ({ ...f, search }))}
-                  placeholder="Search paths or raw body…"
+                  placeholder="Search paths or payload (/)…"
                   label="Search events"
                 />
-                <Select
-                  className="filter-select"
-                  ariaLabel="HTTP method"
-                  value={filter.method}
-                  onChange={(method) => setFilter((f) => ({ ...f, method }))}
-                  options={METHODS.map((m) => ({ value: m, label: m || 'All methods' }))}
-                />
-                <Select
-                  className="filter-select"
-                  ariaLabel="Signature result"
-                  value={filter.signatureStatus}
-                  onChange={(signatureStatus) => setFilter((f) => ({ ...f, signatureStatus }))}
-                  options={['', 'valid', 'invalid', 'missing', 'not_configured'].map((m) => ({
-                    value: m,
-                    label: m ? `Signature · ${m}` : 'All signatures',
-                  }))}
-                />
-                <Select
-                  className="filter-select"
-                  ariaLabel="Validation result"
-                  value={filter.validationStatus}
-                  onChange={(validationStatus) => setFilter((f) => ({ ...f, validationStatus }))}
-                  options={['', 'valid', 'invalid', 'skipped_non_json', 'not_configured'].map((m) => ({
-                    value: m,
-                    label: m ? `Payload · ${m}` : 'All payload checks',
-                  }))}
-                />
               </div>
+              <div className="ep-toolbar-actions">
+                <Button
+                  kind={filtersOpen || activeFilterCount > 0 ? 'secondary' : 'ghost'}
+                  className={`ep-filter-toggle${filtersOpen || activeFilterCount > 0 ? ' has-active' : ''}`}
+                  aria-expanded={filtersOpen}
+                  onClick={() => setFiltersOpen((o) => !o)}
+                >
+                  <SlidersHorizontal size={14} aria-hidden="true" />
+                  <span>Filters</span>
+                  {activeFilterCount > 0 && <span className="ep-filter-count">{activeFilterCount}</span>}
+                </Button>
+                <Button
+                  kind={compareMode ? 'secondary' : 'ghost'}
+                  className={`ep-filter-toggle${compareMode ? ' has-active' : ''}`}
+                  aria-pressed={compareMode}
+                  onClick={() => {
+                    setCompareMode((prev) => {
+                      if (prev) {
+                        setCompareIds([]);
+                        setCompare(null);
+                      }
+                      return !prev;
+                    });
+                  }}
+                >
+                  <GitCompare size={14} aria-hidden="true" />
+                  <span>Compare</span>
+                </Button>
+              </div>
+            </div>
 
-              <div className="filter-row filter-secondary">
-                <div className="date-filter">
-                  <CalendarDays size={15} />
-                  <label>
-                    From{' '}
+            {filtersOpen && (
+              <div className="filter-panel ep-filter-drawer">
+                <div className="ep-filter-grid">
+                  <div className="ep-filter-field">
+                    <span className="ep-filter-label">Method</span>
+                    <Select
+                      className="filter-select"
+                      ariaLabel="HTTP method"
+                      value={filter.method}
+                      onChange={(method) => setFilter((f) => ({ ...f, method }))}
+                      options={METHODS.map((m) => ({ value: m, label: m || 'All methods' }))}
+                    />
+                  </div>
+                  <div className="ep-filter-field">
+                    <span className="ep-filter-label">Signature</span>
+                    <Select
+                      className="filter-select"
+                      ariaLabel="Signature result"
+                      value={filter.signatureStatus}
+                      onChange={(signatureStatus) => setFilter((f) => ({ ...f, signatureStatus }))}
+                      options={['', 'valid', 'invalid', 'missing', 'not_configured'].map((m) => ({
+                        value: m,
+                        label: m ? formatStatus(m) : 'All signatures',
+                      }))}
+                    />
+                  </div>
+                  <div className="ep-filter-field">
+                    <span className="ep-filter-label">Payload check</span>
+                    <Select
+                      className="filter-select"
+                      ariaLabel="Validation result"
+                      value={filter.validationStatus}
+                      onChange={(validationStatus) => setFilter((f) => ({ ...f, validationStatus }))}
+                      options={['', 'valid', 'invalid', 'skipped_non_json', 'not_configured'].map((m) => ({
+                        value: m,
+                        label: m ? formatStatus(m) : 'All payload checks',
+                      }))}
+                    />
+                  </div>
+                  <div className="ep-filter-field">
+                    <span className="ep-filter-label">From date</span>
                     <input
+                      className="ep-date-input"
                       type="date"
+                      aria-label="From date"
                       value={filter.from}
                       onChange={(e) => setFilter((f) => ({ ...f, from: e.target.value }))}
                     />
-                  </label>
-                  <label>
-                    To{' '}
+                  </div>
+                  <div className="ep-filter-field">
+                    <span className="ep-filter-label">To date</span>
                     <input
+                      className="ep-date-input"
                       type="date"
+                      aria-label="To date"
                       value={filter.to}
                       onChange={(e) => setFilter((f) => ({ ...f, to: e.target.value }))}
                     />
-                  </label>
+                  </div>
                 </div>
+                {activeFilterCount > 0 && (
+                  <div className="ep-filter-footer">
+                    <button type="button" className="ep-clear-link" onClick={clearFilters}>
+                      Clear all filters
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
-                <div className="compare-actions">
-                  <span className="compare-hint">
-                    {compareIds.length < 2
-                      ? compareIds.length === 0
-                        ? 'Select 2 events to compare'
-                        : '1/2 selected · pick 1 more'
-                      : '2/2 selected'}
-                  </span>
+            {!filtersOpen && activeFilterCount > 0 && (
+              <div className="ep-active-chips" role="list" aria-label="Active filters">
+                {filter.method && (
+                  <button type="button" className="ep-chip" onClick={() => setFilter((f) => ({ ...f, method: '' }))}>
+                    Method: {filter.method} <X size={12} aria-hidden="true" />
+                  </button>
+                )}
+                {filter.signatureStatus && (
+                  <button type="button" className="ep-chip" onClick={() => setFilter((f) => ({ ...f, signatureStatus: '' }))}>
+                    Signature: {formatStatus(filter.signatureStatus)} <X size={12} aria-hidden="true" />
+                  </button>
+                )}
+                {filter.validationStatus && (
+                  <button type="button" className="ep-chip" onClick={() => setFilter((f) => ({ ...f, validationStatus: '' }))}>
+                    Payload: {formatStatus(filter.validationStatus)} <X size={12} aria-hidden="true" />
+                  </button>
+                )}
+                {filter.from && (
+                  <button type="button" className="ep-chip" onClick={() => setFilter((f) => ({ ...f, from: '' }))}>
+                    From: {filter.from} <X size={12} aria-hidden="true" />
+                  </button>
+                )}
+                {filter.to && (
+                  <button type="button" className="ep-chip" onClick={() => setFilter((f) => ({ ...f, to: '' }))}>
+                    To: {filter.to} <X size={12} aria-hidden="true" />
+                  </button>
+                )}
+                <button type="button" className="ep-clear-link" onClick={clearFilters}>
+                  Clear all
+                </button>
+              </div>
+            )}
+
+            {compareMode && (
+              <div className="ep-compare-bar" role="region" aria-label="Compare events">
+                <span className="compare-hint">
+                  {compareIds.length === 0
+                    ? 'Select 2 events from the list below to compare payloads.'
+                    : compareIds.length === 1
+                      ? '1 of 2 selected — pick one more event.'
+                      : '2 events selected and ready to compare.'}
+                </span>
+                <div className="ep-compare-bar-actions">
+                  {compareIds.length > 0 && (
+                    <Button size="small" kind="ghost" onClick={() => { setCompareIds([]); setCompare(null); }}>
+                      Reset
+                    </Button>
+                  )}
                   <Button
                     size="small"
+                    kind="primary"
                     disabled={compareIds.length !== 2}
-                    title={compareIds.length !== 2 ? 'Select 2 events to compare' : 'Compare selected events'}
                     onClick={doCompare}
                   >
-                    <GitCompare size={14} />
-                    Compare events
+                    <GitCompare size={13} aria-hidden="true" />
+                    Compare payloads
                   </Button>
                 </div>
               </div>
-            </div>
+            )}
 
             {compare && (
               <div className="compare-result">
@@ -615,7 +841,7 @@ export function EndpointPage() {
 
             {inspectLoading && (
               <div className="loading-panel">
-                <Spinner label="Opening event inspector…" />
+                <Spinner label="Opening event details…" />
               </div>
             )}
 
@@ -631,80 +857,112 @@ export function EndpointPage() {
             {events.length === 0 && !busy && !eventsError ? (
               <Empty
                 icon={Webhook}
-                title="No matching requests"
+                title={meta.total ? 'No matching events' : 'Waiting for your first webhook'}
                 text={
                   meta.total
-                    ? 'Adjust your filters to view more captured events.'
-                    : 'Send a webhook request to this endpoint and it will appear here in real time.'
+                    ? 'Try clearing or adjusting your active filters.'
+                    : 'Send a request to the webhook URL above and it will appear here in real time.'
+                }
+                action={
+                  meta.total && activeFilterCount > 0 ? (
+                    <Button onClick={clearFilters}>Clear filters</Button>
+                  ) : (
+                    <div className="ep-empty-actions">
+                      <div className="ep-curl-snippet">
+                        <code>{`curl -X POST ${receiver} -H "Content-Type: application/json" -d '{"test":true}'`}</code>
+                        <CopyText
+                          value={`curl -X POST ${receiver} -H "Content-Type: application/json" -d '{"test":true}'`}
+                          label="Copy curl command"
+                        >
+                          Copy cURL
+                        </CopyText>
+                      </div>
+                      <CopyText value={receiver} label="Copy webhook URL">Copy webhook URL</CopyText>
+                    </div>
+                  )
                 }
               />
             ) : (
               <div className={`event-layout ${selected ? '' : 'single'}`}>
-                <div className="event-list">
-                  {events.map((event) => (
-                    <div
-                      className={`event-row ${selected?.id === event.id ? 'current' : ''}`}
-                      key={event.id}
-                    >
-                      <button
-                        type="button"
-                        className="event-row-trigger"
-                        onClick={() => openEvent(event.id)}
-                      >
-                        <MethodBadge method={event.method} />
-                        <span className="event-row-body">
-                          <span className="event-row-top">
-                            <span
-                              className="event-row-path"
-                              title={event.path || `/hooks/${endpoint.slug}`}
-                            >
-                              {event.path || `/hooks/${endpoint.slug}`}
+                <Panel className="event-list-card">
+                  <div className="event-list-head">
+                    <h2>Recent events</h2>
+                    <span>{meta.total.toLocaleString()} total</span>
+                  </div>
+                  <div className="event-list-items">
+                    {events.map((event) => {
+                      const showSig = event.signatureStatus && event.signatureStatus !== 'not_configured';
+                      const showVal = event.validationStatus && event.validationStatus !== 'not_configured';
+                      const isCurrent = selected?.id === event.id;
+                      return (
+                        <div
+                          className={`event-row ${isCurrent ? 'current' : ''} ${compareMode ? 'with-check' : ''}`}
+                          key={event.id}
+                        >
+                          {compareMode && (
+                            <label className="compare-check" title="Select for comparison">
+                              <input
+                                type="checkbox"
+                                aria-label={`Select event ${shortId(event.id)} for comparison`}
+                                checked={compareIds.includes(event.id)}
+                                onChange={() =>
+                                  setCompareIds((old) =>
+                                    old.includes(event.id)
+                                      ? old.filter((x) => x !== event.id)
+                                      : old.length === 2
+                                        ? [old[1], event.id]
+                                        : [...old, event.id]
+                                  )
+                                }
+                              />
+                            </label>
+                          )}
+                          <button
+                            type="button"
+                            className="event-row-trigger"
+                            onClick={() => openEvent(event.id)}
+                          >
+                            <MethodBadge method={event.method} />
+                            <span className="event-row-body">
+                              <span className="event-row-top">
+                                <span
+                                  className="event-row-path"
+                                  title={event.path || `/hooks/${endpoint.slug}`}
+                                >
+                                  {event.path || `/hooks/${endpoint.slug}`}
+                                </span>
+                                <span className="event-row-time" title={time(event.receivedAt)}>
+                                  {shortTime(event.receivedAt)}
+                                </span>
+                              </span>
+                              <span className="event-row-bottom">
+                                <span className="event-row-meta">
+                                  <span className="mono event-row-id">evt_{shortId(event.id)}</span> · {event.contentType || 'Unknown type'} · {event.bodySizeBytes} B
+                                  <span className="event-row-time-inline"> · {shortTime(event.receivedAt).toLowerCase()}</span>
+                                </span>
+                                {(showSig || showVal) && (
+                                  <span className="event-row-badges">
+                                    {showSig && (
+                                      <Badge tone={statusTone(event.signatureStatus)}>
+                                        Sig: {formatStatus(event.signatureStatus)}
+                                      </Badge>
+                                    )}
+                                    {showVal && (
+                                      <Badge tone={statusTone(event.validationStatus)}>
+                                        Body: {formatStatus(event.validationStatus)}
+                                      </Badge>
+                                    )}
+                                  </span>
+                                )}
+                              </span>
                             </span>
-                            <span className="event-row-time">{time(event.receivedAt)}</span>
-                          </span>
-                          <span className="event-row-bottom">
-                            <span className="event-row-meta">
-                              {event.contentType || 'Unknown type'} · {event.bodySizeBytes} B
-                            </span>
-                            <span className="event-row-badges">
-                              <Badge tone={statusTone(event.signatureStatus)}>
-                                <span className="check-pill-label">Sig:</span>
-                                {event.signatureStatus === 'not_configured'
-                                  ? 'off'
-                                  : event.signatureStatus}
-                              </Badge>
-                              <Badge tone={statusTone(event.validationStatus)}>
-                                <span className="check-pill-label">Body:</span>
-                                {event.validationStatus === 'not_configured'
-                                  ? 'off'
-                                  : event.validationStatus === 'skipped_non_json'
-                                    ? 'skipped'
-                                    : event.validationStatus}
-                              </Badge>
-                            </span>
-                          </span>
-                        </span>
-                      </button>
-                      <label className="compare-check" title="Select for comparison">
-                        <input
-                          type="checkbox"
-                          aria-label={`Select event ${shortId(event.id)} for comparison`}
-                          checked={compareIds.includes(event.id)}
-                          onChange={() =>
-                            setCompareIds((old) =>
-                              old.includes(event.id)
-                                ? old.filter((x) => x !== event.id)
-                                : old.length === 2
-                                  ? [old[1], event.id]
-                                  : [...old, event.id]
-                            )
-                          }
-                        />
-                      </label>
-                      <ArrowRight size={14} className="event-row-arrow" aria-hidden="true" />
-                    </div>
-                  ))}
-                </div>
+                          </button>
+                          <ArrowRight size={14} className="event-row-arrow" aria-hidden="true" />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </Panel>
 
                 {selected && (
                   <EventInspector
@@ -748,6 +1006,7 @@ export function EndpointPage() {
             <Panel className="overflow-visible">
               <PanelHeader
                 title="Delivery attempts"
+                description="Outbound replay deliveries and retry history"
                 right={
                   <div className="delivery-top-actions">
                     <Select
@@ -771,84 +1030,94 @@ export function EndpointPage() {
                         setBatchOpen(true);
                       }}
                     >
-                      <RotateCcw size={13} />
-                      Replay failed · up to 25
+                      <RotateCcw size={13} aria-hidden="true" />
+                      Replay failed
                     </Button>
                   </div>
                 }
               />
 
-              <div className="table-scroll">
-                <table className="data-table delivery-table">
-                  <colgroup>
-                    <col style={{ width: '12%' }} />
-                    <col style={{ width: '14%' }} />
-                    <col style={{ width: '32%' }} />
-                    <col style={{ width: '9%' }} />
-                    <col style={{ width: '10%' }} />
-                    <col style={{ width: '15%' }} />
-                    <col style={{ width: '8%' }} />
-                  </colgroup>
-                  <thead>
-                    <tr>
-                      <th>STATUS</th>
-                      <th>EVENT</th>
-                      <th>TARGET</th>
-                      <th>HTTP</th>
-                      <th>ATTEMPTS</th>
-                      <th>QUEUED</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {deliveries.map((d) => (
-                      <tr key={d.id}>
-                        <td>
-                          <Badge tone={statusTone(d.status)}>{d.status}</Badge>
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            className="table-link"
-                            onClick={() => {
-                              setTab('events');
-                              openEvent(d.eventId);
-                            }}
-                          >
-                            evt_{shortId(d.eventId)}
-                          </button>
-                        </td>
-                        <td className="url-cell" title={d.targetUrl}>
-                          {d.targetUrl}
-                        </td>
-                        <td className="mono">{d.lastStatusCode || '—'}</td>
-                        <td className="mono">
-                          {d.attemptCount}/{d.maxAttempts}
-                        </td>
-                        <td>{time(d.createdAt)}</td>
-                        <td className="align-right">
-                          <Button
-                            size="small"
-                            onClick={async () => {
-                              try {
-                                const r = await api.delivery(d.id);
-                                setDeliveryDetail(r.data.delivery);
-                              } catch (e) {
-                                toast.error(e.message);
-                              }
-                            }}
-                          >
-                            Details
-                          </Button>
-                        </td>
+              {deliveries.length === 0 && !busy && !deliveriesError ? (
+                <div className="panel-pad panel-pad-empty">
+                  <Empty
+                    icon={RotateCcw}
+                    title="No delivery attempts yet"
+                    text="Open a captured event in the Event stream and replay it to see delivery results here."
+                    action={
+                      <Button size="small" onClick={() => setTab('events')}>
+                        View event stream
+                      </Button>
+                    }
+                  />
+                </div>
+              ) : (
+                <div className="table-scroll">
+                  <table className="data-table delivery-table">
+                    <colgroup>
+                      <col style={{ width: '13%' }} />
+                      <col style={{ width: '14%' }} />
+                      <col style={{ width: '31%' }} />
+                      <col style={{ width: '9%' }} />
+                      <col style={{ width: '10%' }} />
+                      <col style={{ width: '15%' }} />
+                      <col style={{ width: '8%' }} />
+                    </colgroup>
+                    <thead>
+                      <tr>
+                        <th>Status</th>
+                        <th>Event</th>
+                        <th>Target</th>
+                        <th>HTTP</th>
+                        <th>Attempts</th>
+                        <th>Queued</th>
+                        <th />
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {deliveries.length === 0 && !busy && !deliveriesError && (
-                <div className="table-empty">
-                  No delivery attempts yet. Open a captured event and replay it to start a delivery.
+                    </thead>
+                    <tbody>
+                      {deliveries.map((d) => (
+                        <tr key={d.id}>
+                          <td>
+                            <Badge tone={statusTone(d.status)}>{formatStatus(d.status)}</Badge>
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="table-link"
+                              onClick={() => {
+                                setTab('events');
+                                openEvent(d.eventId);
+                              }}
+                            >
+                              evt_{shortId(d.eventId)}
+                            </button>
+                          </td>
+                          <td className="url-cell" title={d.targetUrl}>
+                            {d.targetUrl}
+                          </td>
+                          <td className="mono">{d.lastStatusCode || '—'}</td>
+                          <td className="mono">
+                            {d.attemptCount}/{d.maxAttempts}
+                          </td>
+                          <td>{time(d.createdAt)}</td>
+                          <td className="align-right">
+                            <Button
+                              size="small"
+                              onClick={async () => {
+                                try {
+                                  const r = await api.delivery(d.id);
+                                  setDeliveryDetail(r.data.delivery);
+                                } catch (e) {
+                                  toast.error(e.message);
+                                }
+                              }}
+                            >
+                              Details
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               )}
             </Panel>
@@ -866,14 +1135,15 @@ export function EndpointPage() {
             <Panel>
               <PanelHeader
                 title="Endpoint settings"
+                description="Receiver identifier, replay destination, signature verification, and retention"
                 right={
                   <div className="section-title-actions">
                     <Button size="small" onClick={() => setRotateOpen(true)}>
-                      <KeyRound size={13} />
+                      <KeyRound size={13} aria-hidden="true" />
                       Rotate secret
                     </Button>
                     <Button size="small" kind="primary" onClick={() => setEditOpen(true)}>
-                      <Settings2 size={13} />
+                      <Settings2 size={13} aria-hidden="true" />
                       Edit settings
                     </Button>
                   </div>
@@ -930,7 +1200,7 @@ export function EndpointPage() {
 
             <div className="config-card split-actions destructive-card">
               <div>
-                <div className="eyebrow">DANGER ZONE</div>
+                <div className="eyebrow">Danger zone</div>
                 <h3>Delete this endpoint</h3>
                 <p>
                   The receiver URL stops accepting requests immediately. Existing events and
@@ -938,7 +1208,7 @@ export function EndpointPage() {
                 </p>
               </div>
               <Button kind="danger" onClick={() => setDeleteOpen(true)}>
-                <Trash2 size={14} />
+                <Trash2 size={14} aria-hidden="true" />
                 Delete endpoint
               </Button>
             </div>
@@ -1115,20 +1385,21 @@ function EventInspector({ endpoint, event, timeline, deliveries, onClose, onRepl
   const [pane, setPane] = useState('payload');
 
   return (
-    <aside className="inspector" aria-label="Event inspector">
+    <aside className="inspector" aria-label="Event details">
       <header className="inspector-head">
-        <div>
-          <div className="eyebrow">EVENT INSPECTOR</div>
+        <div className="inspector-head-copy">
           <h2>
             <MethodBadge method={event.method} />
-            <span>{event.path || `/hooks/${endpoint.slug}`}</span>
+            <span title={event.path || `/hooks/${endpoint.slug}`}>
+              {event.path || `/hooks/${endpoint.slug}`}
+            </span>
           </h2>
           <p>
-            {time(event.receivedAt)} · {event.bodySizeBytes} bytes ·{' '}
+            {time(event.receivedAt)} · {event.bodySizeBytes} B ·{' '}
             {event.sourceIp || 'source unavailable'}
           </p>
         </div>
-        <IconButton label="Close event inspector" onClick={onClose}>
+        <IconButton label="Close event details" onClick={onClose}>
           <X size={17} />
         </IconButton>
       </header>
@@ -1140,32 +1411,39 @@ function EventInspector({ endpoint, event, timeline, deliveries, onClose, onRepl
           </Badge>
         </LabelValue>
         <LabelValue label="Signature">
-          <Badge tone={statusTone(event.signatureStatus)}>{event.signatureStatus}</Badge>
+          <Badge tone={statusTone(event.signatureStatus)}>{formatStatus(event.signatureStatus)}</Badge>
         </LabelValue>
         <LabelValue label="Payload">
-          <Badge tone={statusTone(event.validationStatus)}>{event.validationStatus}</Badge>
+          <Badge tone={statusTone(event.validationStatus)}>{formatStatus(event.validationStatus)}</Badge>
         </LabelValue>
       </div>
 
       <div className="inspector-actions">
         <Button kind="primary" size="small" onClick={onReplay}>
-          <RotateCcw size={13} />
+          <RotateCcw size={13} aria-hidden="true" />
           Replay event
         </Button>
-        <CopyText value={event.rawBody || ''}>Copy raw body</CopyText>
+        <CopyText value={event.rawBody || ''} label="Copy raw request body">Copy raw body</CopyText>
+        <CopyText value={event.id} label="Copy event ID">{`evt_${shortId(event.id)}`}</CopyText>
       </div>
 
-      <div className="inspector-tabs" role="tablist">
-        {['payload', 'headers', 'query', 'timeline'].map((x) => (
+      <div className="inspector-tabs" role="tablist" aria-label="Event details sections">
+        {[
+          { id: 'payload', label: 'Payload' },
+          { id: 'headers', label: 'Headers' },
+          { id: 'query', label: 'Query' },
+          { id: 'timeline', label: 'Timeline' },
+          { id: 'deliveries', label: `Deliveries${deliveries.length ? ` (${deliveries.length})` : ''}` },
+        ].map((item) => (
           <button
             type="button"
             role="tab"
-            aria-selected={pane === x}
-            key={x}
-            className={pane === x ? 'selected' : ''}
-            onClick={() => setPane(x)}
+            aria-selected={pane === item.id}
+            key={item.id}
+            className={pane === item.id ? 'selected' : ''}
+            onClick={() => setPane(item.id)}
           >
-            {x}
+            {item.label}
           </button>
         ))}
       </div>
@@ -1174,14 +1452,14 @@ function EventInspector({ endpoint, event, timeline, deliveries, onClose, onRepl
         {pane === 'payload' && (
           <>
             <div className="body-kind">
-              {event.parsedBody ? 'PARSED JSON PAYLOAD' : 'RAW REQUEST BODY'}
+              {event.parsedBody ? 'Parsed JSON payload' : 'Raw request body'}
             </div>
             <JsonBlock value={event.parsedBody ?? event.rawBody} />
 
             {event.validationErrors?.length > 0 && (
               <div className="validation-errors">
                 <strong>
-                  <CircleAlert size={14} />
+                  <CircleAlert size={14} aria-hidden="true" />
                   Validation errors
                 </strong>
                 {event.validationErrors.map((x, i) => (
@@ -1195,7 +1473,7 @@ function EventInspector({ endpoint, event, timeline, deliveries, onClose, onRepl
             <div className="request-meta">
               <LabelValue label="Content type">{event.contentType || '—'}</LabelValue>
               <LabelValue label="Request path">
-                {event.path || `/hooks/${endpoint.slug}`}
+                <code className="mono">{event.path || `/hooks/${endpoint.slug}`}</code>
               </LabelValue>
               <LabelValue label="First inspected">
                 {event.firstInspectedAt ? time(event.firstInspectedAt) : 'First time viewing'}
@@ -1226,31 +1504,30 @@ function EventInspector({ endpoint, event, timeline, deliveries, onClose, onRepl
                 </div>
               </div>
             ))}
-            {timeline.length === 0 && <div className="inline-empty">No timeline entries.</div>}
+            {timeline.length === 0 && <div className="inline-empty">No timeline entries yet.</div>}
           </div>
         )}
 
-        <div className="inspector-deliveries">
-          <h3>
-            Deliveries <span>{deliveries.length}</span>
-          </h3>
-          {deliveries.length ? (
-            deliveries.map((d) => (
-              <button
-                type="button"
-                key={d.id}
-                className="inspector-delivery"
-                onClick={() => onDelivery(d.id)}
-              >
-                <Badge tone={statusTone(d.status)}>{d.status}</Badge>
-                <span>{d.targetUrl}</span>
-                <ArrowRight size={13} />
-              </button>
-            ))
-          ) : (
-            <p>No replay deliveries recorded for this event yet.</p>
-          )}
-        </div>
+        {pane === 'deliveries' && (
+          <div className="inspector-deliveries-pane">
+            {deliveries.length ? (
+              deliveries.map((d) => (
+                <button
+                  type="button"
+                  key={d.id}
+                  className="inspector-delivery"
+                  onClick={() => onDelivery(d.id)}
+                >
+                  <Badge tone={statusTone(d.status)}>{formatStatus(d.status)}</Badge>
+                  <span>{d.targetUrl}</span>
+                  <ArrowRight size={13} aria-hidden="true" />
+                </button>
+              ))
+            ) : (
+              <div className="inline-empty">No replay deliveries recorded for this event yet.</div>
+            )}
+          </div>
+        )}
       </div>
     </aside>
   );

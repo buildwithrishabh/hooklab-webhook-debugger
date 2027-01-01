@@ -246,10 +246,10 @@ export function PanelHeader({ title, description, statusDot, right, className = 
   return (
     <header className={`lc-panel-head ${className}`.trim()}>
       <div className="lc-panel-heading">
-        <span className="lc-panel-title">
+        <h2 className="lc-panel-title">
           {statusDot && <span className={`health-dot ${statusDot}`} aria-hidden="true" />}
           <span>{title}</span>
-        </span>
+        </h2>
         {description && <p className="lc-panel-desc">{description}</p>}
       </div>
       {right && <div className="lc-panel-right">{right}</div>}

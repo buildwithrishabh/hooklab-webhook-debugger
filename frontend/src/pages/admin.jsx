@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   Database,
   RefreshCw,
+  RotateCcw,
   Server,
+  Users,
+  Webhook,
 } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useAuth } from '../state/auth.jsx';
@@ -12,16 +15,17 @@ import {
   Badge,
   Button,
   ConfirmModal,
+  Empty,
   ErrorBlock,
   Field,
   PageHeader,
   Pagination,
   Panel,
+  PanelFooter,
   PanelHeader,
   SearchInput,
-  Select,
   SkeletonList,
-  StatStrip,
+  StatCard,
   formatUptime,
   statusTone,
   time,
@@ -46,6 +50,19 @@ export function Admin() {
   const [target, setTarget] = useState(null);
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
+  const searchWrapRef = useRef(null);
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable) return;
+      event.preventDefault();
+      searchWrapRef.current?.querySelector('input')?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -111,14 +128,20 @@ export function Admin() {
   }
 
   const queueHealth = health?.queues?.status || 'unknown';
+  const hasFilters = Boolean(query.trim() || status);
 
   return (
     <Shell
       title="Admin"
       actions={
-        <Button onClick={() => load(true)} disabled={refreshing || loading}>
+        <Button
+          className="dash-refresh-btn"
+          aria-label="Refresh admin dashboard"
+          onClick={() => load(true)}
+          disabled={refreshing || loading}
+        >
           <RefreshCw size={14} className={refreshing || loading ? 'icon-spin' : ''} aria-hidden="true" />
-          Refresh
+          <span className="dash-refresh-text">Refresh</span>
         </Button>
       }
     >
@@ -141,35 +164,37 @@ export function Admin() {
           <SkeletonList rows={4} />
         ) : (
           <>
-            <StatStrip
-              cols={4}
-              items={[
-                {
-                  label: 'Users',
-                  value: stats?.users?.total || 0,
-                  detail: `${stats?.users?.active || 0} active · ${stats?.users?.suspended || 0} suspended`,
-                },
-                {
-                  label: 'Endpoints',
-                  value: stats?.endpoints?.total || 0,
-                  detail: 'Total configured',
-                },
-                {
-                  label: 'Events · 24h',
-                  value: stats?.events?.last24h || 0,
-                  detail: `${(stats?.events?.total || 0).toLocaleString()} overall`,
-                },
-                {
-                  label: 'Deliveries · 24h',
-                  value: stats?.deliveries?.last24h || 0,
-                  detail: `${stats?.deliveries?.failed || 0} failed overall`,
-                },
-              ]}
-            />
+            <div className="stat-grid cols-4">
+              <StatCard
+                label="Users"
+                value={stats?.users?.total || 0}
+                detail={`${stats?.users?.active || 0} active · ${stats?.users?.suspended || 0} suspended`}
+                icon={Users}
+              />
+              <StatCard
+                label="Endpoints"
+                value={stats?.endpoints?.total || 0}
+                detail="Total configured receivers"
+                icon={Webhook}
+              />
+              <StatCard
+                label="Events (24h)"
+                value={stats?.events?.last24h || 0}
+                detail={`${(stats?.events?.total || 0).toLocaleString()} overall captured`}
+                icon={Activity}
+              />
+              <StatCard
+                label="Deliveries (24h)"
+                value={stats?.deliveries?.last24h || 0}
+                detail={`${stats?.deliveries?.failed || 0} failed overall`}
+                icon={RotateCcw}
+              />
+            </div>
 
             <Panel className="infra-panel">
               <PanelHeader
                 title="Service health"
+                description="Live database, cache, and queue readiness"
                 statusDot={health?.status === 'ready' ? 'ready' : 'degraded'}
                 right={<span className="infra-uptime">Uptime {formatUptime(health?.uptimeSeconds)}</span>}
               />
@@ -198,95 +223,131 @@ export function Admin() {
 
             <Panel className="users-panel overflow-visible">
               <PanelHeader
-                title={`Accounts · ${search || status ? `${pagination.total} matching` : pagination.total}`}
+                title="Accounts"
+                description="Manage platform user access and account status"
                 right={
                   <div className="user-filters">
-                    <SearchInput
-                      value={query}
-                      onChange={setQuery}
-                      placeholder="Search name or email"
-                      label="Search user accounts"
-                    />
-                    <Select
-                      className="user-filter-select"
-                      ariaLabel="Filter account status"
-                      value={status}
-                      onChange={(next) => {
-                        setStatus(next);
-                        setPage(1);
-                      }}
-                      options={[
-                        { value: '', label: 'All accounts' },
-                        { value: 'false', label: 'Active' },
-                        { value: 'true', label: 'Suspended' },
-                      ]}
-                    />
+                    <div className="filter-pills" role="group" aria-label="Filter account status">
+                      {[
+                        ['', 'All', stats?.users?.total ?? pagination.total],
+                        ['false', 'Active', stats?.users?.active],
+                        ['true', 'Suspended', stats?.users?.suspended],
+                      ].map(([value, label, count]) => (
+                        <button
+                          type="button"
+                          key={label}
+                          aria-pressed={status === value}
+                          className={status === value ? 'active' : ''}
+                          onClick={() => {
+                            setStatus(value);
+                            setPage(1);
+                          }}
+                        >
+                          {label}
+                          {count != null && <span className="pill-count">{count}</span>}
+                        </button>
+                      ))}
+                    </div>
+                    <div ref={searchWrapRef} className="dash-search-wrap">
+                      <SearchInput
+                        value={query}
+                        onChange={setQuery}
+                        placeholder="Search name or email (/)"
+                        label="Search user accounts"
+                      />
+                    </div>
                   </div>
                 }
               />
 
-              <div className="table-scroll">
-                <table className="data-table users-table">
-                  <thead>
-                    <tr>
-                      <th>ACCOUNT</th>
-                      <th>ROLE</th>
-                      <th>STATUS</th>
-                      <th>LAST SIGN IN</th>
-                      <th className="align-right">ACTIONS</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {users.map((person) => {
-                      const isSelf = String(person.id) === String(currentUser?.id);
-                      return (
-                        <tr key={person.id}>
-                          <td>
-                            <b>{person.name}</b>
-                            <small>{person.email}</small>
-                          </td>
-                          <td>
-                            <Badge tone={person.role === 'admin' ? 'info' : 'neutral'}>
-                              {person.role}
-                            </Badge>
-                          </td>
-                          <td>
-                            <Badge tone={person.isSuspended ? 'bad' : 'good'}>
-                              {person.isSuspended ? 'Suspended' : 'Active'}
-                            </Badge>
-                          </td>
-                          <td className="users-time-cell">{time(person.lastLoginAt)}</td>
-                          <td className="align-right">
-                            {isSelf ? (
-                              <Badge>You</Badge>
-                            ) : (
-                              <Button
-                                size="small"
-                                kind="secondary"
-                                className={`users-action-btn ${person.isSuspended ? '' : 'suspend-quiet'}`.trim()}
-                                onClick={() => {
-                                  setTarget(person);
-                                  setReason('');
-                                }}
-                              >
-                                {person.isSuspended ? 'Reactivate' : 'Suspend'}
-                              </Button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-                {users.length === 0 && (
-                  <div className="table-empty">No accounts match these filters.</div>
-                )}
-              </div>
+              {users.length === 0 ? (
+                <div className="panel-pad panel-pad-empty">
+                  <Empty
+                    icon={Users}
+                    title="No matching accounts"
+                    text="Try adjusting your search query or account status filter."
+                    action={
+                      hasFilters ? (
+                        <Button
+                          size="small"
+                          onClick={() => {
+                            setQuery('');
+                            setStatus('');
+                            setPage(1);
+                          }}
+                        >
+                          Clear filters
+                        </Button>
+                      ) : null
+                    }
+                  />
+                </div>
+              ) : (
+                <div className="table-scroll">
+                  <table className="data-table users-table">
+                    <thead>
+                      <tr>
+                        <th>Account</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                        <th>Last sign in</th>
+                        <th className="align-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {users.map((person) => {
+                        const isSelf = String(person.id) === String(currentUser?.id);
+                        return (
+                          <tr key={person.id}>
+                            <td>
+                              <b>{person.name}</b>
+                              <small>{person.email}</small>
+                            </td>
+                            <td>
+                              <Badge tone={person.role === 'admin' ? 'info' : 'neutral'}>
+                                {formatStatusLabel(person.role)}
+                              </Badge>
+                            </td>
+                            <td>
+                              <Badge tone={person.isSuspended ? 'bad' : 'good'}>
+                                {person.isSuspended ? 'Suspended' : 'Active'}
+                              </Badge>
+                            </td>
+                            <td className="users-time-cell">{time(person.lastLoginAt)}</td>
+                            <td className="align-right">
+                              {isSelf ? (
+                                <Badge>You</Badge>
+                              ) : (
+                                <Button
+                                  size="small"
+                                  kind="secondary"
+                                  className={`users-action-btn ${person.isSuspended ? '' : 'suspend-quiet'}`.trim()}
+                                  onClick={() => {
+                                    setTarget(person);
+                                    setReason('');
+                                  }}
+                                >
+                                  {person.isSuspended ? 'Reactivate' : 'Suspend'}
+                                </Button>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
 
               <Pagination
                 page={pagination.page}
                 pages={pagination.totalPages}
                 onPage={(next) => setPage(next)}
+              />
+
+              <PanelFooter
+                left="Suspended accounts have active sessions revoked immediately"
+                right={`${users.length} of ${pagination.total} shown`}
               />
             </Panel>
           </>

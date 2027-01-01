@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowRight, Plus, RefreshCw, ShieldCheck, Webhook, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api.js';
@@ -14,6 +14,7 @@ import {
   PanelFooter,
   PanelHeader,
   SearchInput,
+  Select,
   SkeletonList,
   StatCard,
   relative,
@@ -29,9 +30,23 @@ export function Dashboard() {
   const [togglingId, setTogglingId] = useState(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('recent');
   const [open, setOpen] = useState(false);
   const [secret, setSecret] = useState(null);
+  const searchWrapRef = useRef(null);
   const toast = useToast();
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable) return;
+      event.preventDefault();
+      searchWrapRef.current?.querySelector('input')?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -53,13 +68,20 @@ export function Dashboard() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return items.filter((item) => {
+    const list = items.filter((item) => {
       if (statusFilter === 'enabled' && !item.isEnabled) return false;
       if (statusFilter === 'paused' && item.isEnabled) return false;
       if (!q) return true;
       return `${item.name} ${item.slug} ${item.description || ''}`.toLowerCase().includes(q);
     });
-  }, [items, search, statusFilter]);
+    return [...list].sort((a, b) => {
+      if (sortBy === 'events') return (b.eventCount || 0) - (a.eventCount || 0);
+      if (sortBy === 'name') return a.name.localeCompare(b.name);
+      const tA = a.lastEventAt ? new Date(a.lastEventAt).getTime() : 0;
+      const tB = b.lastEventAt ? new Date(b.lastEventAt).getTime() : 0;
+      return tB - tA;
+    });
+  }, [items, search, statusFilter, sortBy]);
 
   async function create(payload) {
     setBusy(true);
@@ -95,19 +117,21 @@ export function Dashboard() {
   const totalEvents = items.reduce((n, x) => n + (x.eventCount || 0), 0);
   const signed = items.filter((x) => x.signatureConfig?.enabled).length;
   const enabled = items.filter((x) => x.isEnabled).length;
+  const paused = items.length - enabled;
 
   return (
     <Shell
       title="Endpoints"
       actions={
         <>
-          <Button onClick={load} disabled={loading}>
+          <Button className="dash-refresh-btn" aria-label="Refresh endpoints" onClick={load} disabled={loading}>
             <RefreshCw size={14} className={loading ? 'icon-spin' : ''} aria-hidden="true" />
-            Refresh
+            <span className="dash-refresh-text">Refresh</span>
           </Button>
-          <Button kind="primary" onClick={() => setOpen(true)}>
+          <Button kind="primary" className="dash-new-btn" onClick={() => setOpen(true)}>
             <Plus size={15} aria-hidden="true" />
-            New endpoint
+            <span className="dash-new-full">New endpoint</span>
+            <span className="dash-new-short">New</span>
           </Button>
         </>
       }
@@ -135,7 +159,11 @@ export function Dashboard() {
           <StatCard
             label="Signed endpoints"
             value={signed}
-            detail="Endpoints with HMAC verification"
+            detail={
+              signed === 0
+                ? 'Enable HMAC in endpoint settings'
+                : 'Endpoints with HMAC verification'
+            }
             icon={ShieldCheck}
           />
         </div>
@@ -171,16 +199,16 @@ export function Dashboard() {
 
         <Panel>
           <PanelHeader
-            title="Endpoints"
-            description="All registered webhook receiver endpoints"
+            title="Registered receivers"
+            description="Click a receiver to inspect incoming webhooks and deliveries"
             right={
               <>
                 <div className="filter-pills" role="group" aria-label="Filter by status">
                   {[
-                    ['all', 'All'],
-                    ['enabled', 'Enabled'],
-                    ['paused', 'Paused'],
-                  ].map(([value, label]) => (
+                    ['all', 'All', items.length],
+                    ['enabled', 'Enabled', enabled],
+                    ['paused', 'Paused', paused],
+                  ].map(([value, label, count]) => (
                     <button
                       type="button"
                       key={value}
@@ -188,16 +216,29 @@ export function Dashboard() {
                       className={statusFilter === value ? 'active' : ''}
                       onClick={() => setStatusFilter(value)}
                     >
-                      {label}
+                      {label} <span className="pill-count">{count}</span>
                     </button>
                   ))}
                 </div>
-                <SearchInput
-                  value={search}
-                  onChange={setSearch}
-                  placeholder="Filter by name or slug"
-                  label="Filter endpoints"
+                <Select
+                  className="dash-sort-select"
+                  ariaLabel="Sort endpoints"
+                  value={sortBy}
+                  onChange={setSortBy}
+                  options={[
+                    { value: 'recent', label: 'Recent activity' },
+                    { value: 'events', label: 'Most events' },
+                    { value: 'name', label: 'Name (A–Z)' },
+                  ]}
                 />
+                <div ref={searchWrapRef} className="dash-search-wrap">
+                  <SearchInput
+                    value={search}
+                    onChange={setSearch}
+                    placeholder="Filter by name or slug (/)"
+                    label="Filter endpoints"
+                  />
+                </div>
               </>
             }
           />
@@ -259,8 +300,11 @@ export function Dashboard() {
                         {item.signatureConfig?.enabled && <Badge tone="accent">HMAC</Badge>}
                       </span>
                       {item.description && <p className="ep-panel-desc">{item.description}</p>}
+                      <span className="ep-panel-meta-mobile">
+                        <b>{(item.eventCount || 0).toLocaleString()}</b> events · {relative(item.lastEventAt)} · {item.retentionDays}d
+                      </span>
                       <span className="ep-panel-url" title={item.webhookUrl}>
-                        <code>{item.webhookUrl}</code>
+                        <code>/hooks/{item.slug}</code>
                         <CopyText value={item.webhookUrl} label={`Copy webhook URL for ${item.name}`}>
                           Copy
                         </CopyText>
@@ -274,6 +318,7 @@ export function Dashboard() {
                     <span className="ep-panel-row-action">
                       <Button
                         size="small"
+                        kind="ghost"
                         className="ep-toggle-btn"
                         loading={togglingId === item.id}
                         disabled={togglingId !== null && togglingId !== item.id}
