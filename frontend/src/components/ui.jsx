@@ -225,17 +225,12 @@ export function ConfirmModal({
   );
 }
 
-export function PageHeader({ eyebrow, title, muted, description, aside, className = '' }) {
+export function PageHeader({ eyebrow, title, description, aside, className = '' }) {
   return (
     <div className={`page-heading ${aside ? 'heading-row' : ''} ${className}`.trim()}>
       <div>
         {eyebrow && <div className="eyebrow">{eyebrow}</div>}
-        <h1>
-          {title}
-          {muted != null && muted !== false && (
-            <span className="heading-muted"> · {typeof muted === 'number' ? muted.toLocaleString() : muted}</span>
-          )}
-        </h1>
+        <h1>{title}</h1>
         {description && <p>{description}</p>}
       </div>
       {aside}
@@ -247,13 +242,16 @@ export function Panel({ children, className = '' }) {
   return <section className={`lc-panel ${className}`.trim()}>{children}</section>;
 }
 
-export function PanelHeader({ title, statusDot, right, className = '' }) {
+export function PanelHeader({ title, description, statusDot, right, className = '' }) {
   return (
     <header className={`lc-panel-head ${className}`.trim()}>
-      <span className="lc-panel-title">
-        {statusDot && <span className={`health-dot ${statusDot}`} aria-hidden="true" />}
-        <span>{title}</span>
-      </span>
+      <div className="lc-panel-heading">
+        <span className="lc-panel-title">
+          {statusDot && <span className={`health-dot ${statusDot}`} aria-hidden="true" />}
+          <span>{title}</span>
+        </span>
+        {description && <p className="lc-panel-desc">{description}</p>}
+      </div>
       {right && <div className="lc-panel-right">{right}</div>}
     </header>
   );
@@ -285,15 +283,18 @@ export function StatStrip({ items, cols = 3 }) {
   );
 }
 
-export function StatCard({ label, value, detail, icon: Icon }) {
+export function StatCard({ label, value, suffix, detail, icon: Icon }) {
   const display = typeof value === 'number' ? value.toLocaleString() : value;
   return (
     <div className="stat-card">
       <div className="stat-label">
         <span>{label}</span>
-        {Icon && <Icon size={14} aria-hidden="true" />}
+        {Icon && <Icon size={16} aria-hidden="true" />}
       </div>
-      <strong>{display}</strong>
+      <strong>
+        {display}
+        {suffix && <span className="stat-card-suffix"> {suffix}</span>}
+      </strong>
       {detail && <span>{detail}</span>}
     </div>
   );

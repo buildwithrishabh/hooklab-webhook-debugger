@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Plus, RefreshCw, ShieldCheck, Webhook, X } from 'lucide-react';
+import { Activity, ArrowRight, Plus, RefreshCw, ShieldCheck, Webhook, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api.js';
 import { useToast } from '../state/toast.jsx';
@@ -15,7 +15,7 @@ import {
   PanelHeader,
   SearchInput,
   SkeletonList,
-  StatStrip,
+  StatCard,
   relative,
 } from '../components/ui.jsx';
 import { Shell } from '../components/shell.jsx';
@@ -115,17 +115,30 @@ export function Dashboard() {
       <div className="page-wrap">
         <PageHeader
           title="Endpoints"
-          description="Each endpoint captures incoming requests, verifies signatures, and lets you replay safely."
+          description="Capture incoming webhooks, verify signatures, and replay deliveries safely."
         />
 
-        <StatStrip
-          cols={3}
-          items={[
-            { label: 'Enabled', value: enabled, suffix: `/ ${items.length}` },
-            { label: 'Events captured', value: totalEvents },
-            { label: 'Signed endpoints', value: signed },
-          ]}
-        />
+        <div className="stat-grid">
+          <StatCard
+            label="Enabled endpoints"
+            value={enabled}
+            suffix={`/ ${items.length}`}
+            detail="Currently active webhook receivers"
+            icon={Webhook}
+          />
+          <StatCard
+            label="Events captured"
+            value={totalEvents}
+            detail="Total events stored across endpoints"
+            icon={Activity}
+          />
+          <StatCard
+            label="Signed endpoints"
+            value={signed}
+            detail="Endpoints with HMAC verification"
+            icon={ShieldCheck}
+          />
+        </div>
 
         {secret && (
           <div className="secret-banner" role="status">
@@ -158,7 +171,8 @@ export function Dashboard() {
 
         <Panel>
           <PanelHeader
-            title={`Endpoints (${filtered.length})`}
+            title="Endpoints"
+            description="All registered webhook receiver endpoints"
             right={
               <>
                 <div className="filter-pills" role="group" aria-label="Filter by status">
@@ -242,7 +256,7 @@ export function Dashboard() {
                         <Badge tone={item.isEnabled ? 'good' : 'neutral'}>
                           {item.isEnabled ? 'Enabled' : 'Paused'}
                         </Badge>
-                        {item.signatureConfig?.enabled && <Badge>HMAC</Badge>}
+                        {item.signatureConfig?.enabled && <Badge tone="accent">HMAC</Badge>}
                       </span>
                       {item.description && <p className="ep-panel-desc">{item.description}</p>}
                       <span className="ep-panel-url" title={item.webhookUrl}>

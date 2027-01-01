@@ -114,7 +114,6 @@ export function Shell({ children, title, actions }) {
             <Webhook size={16} />
           </span>
           <span>hooklab</span>
-          <span className="brand-tag">WS</span>
         </NavLink>
         <IconButton label="Close navigation" className="mobile-close" onClick={closeMobile}>
           <X size={18} />
@@ -122,7 +121,7 @@ export function Shell({ children, title, actions }) {
       </div>
 
       <nav className="side-nav" aria-label="Primary navigation">
-        <div className="nav-section">WORKSPACE</div>
+        <div className="nav-section">Workspace</div>
         <NavLink className={linkClass} to="/dashboard" end onClick={closeMobile}>
           <Boxes size={16} />
           Endpoints
@@ -134,7 +133,7 @@ export function Shell({ children, title, actions }) {
 
         {isAdmin && (
           <>
-            <div className="nav-section spaced">OPERATIONS</div>
+            <div className="nav-section spaced">Operations</div>
             <NavLink className={linkClass} to="/admin" onClick={closeMobile}>
               <Shield size={16} />
               Admin
@@ -199,8 +198,6 @@ export function Shell({ children, title, actions }) {
             >
               <Menu size={19} />
             </IconButton>
-            <span className="top-eyebrow">WORKSPACE</span>
-            <span className="slash">/</span>
             <span className="top-current">{title}</span>
           </div>
 
