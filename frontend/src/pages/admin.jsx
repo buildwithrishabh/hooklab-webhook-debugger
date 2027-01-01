@@ -1,21 +1,327 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, ChevronLeft, ChevronRight, Database, RefreshCw, Search, Server, ShieldAlert, Users, Webhook } from 'lucide-react';
+import {
+  Activity,
+  Database,
+  RefreshCw,
+  Server,
+  Users,
+  Webhook,
+} from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useAuth } from '../state/auth.jsx';
 import { useToast } from '../state/toast.jsx';
-import { Badge, Button, Field, Modal, Spinner, time } from '../components/ui.jsx';
+import {
+  Badge,
+  Button,
+  ConfirmModal,
+  Field,
+  PageHeader,
+  Pagination,
+  SearchInput,
+  Select,
+  SkeletonList,
+  StatCard,
+  formatUptime,
+  statusTone,
+  time,
+} from '../components/ui.jsx';
 import { Shell } from '../components/shell.jsx';
 
-export function Admin(){
-  const {user:currentUser}=useAuth(),toast=useToast();const [stats,setStats]=useState(null),[health,setHealth]=useState(null),[users,setUsers]=useState([]),[query,setQuery]=useState(''),[search,setSearch]=useState(''),[status,setStatus]=useState(''),[page,setPage]=useState(1),[pagination,setPagination]=useState({page:1,totalPages:1,total:0}),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[target,setTarget]=useState(null),[reason,setReason]=useState(''),[saving,setSaving]=useState(false);
-  useEffect(()=>{const timer=setTimeout(()=>{setSearch(query.trim());setPage(1);},250);return()=>clearTimeout(timer);},[query]);
-  const load=useCallback(async(quiet=false)=>{quiet?setRefreshing(true):setLoading(true);try{const [s,h,u]=await Promise.all([api.adminStats(),api.adminHealth().catch((e)=>({data:{status:'degraded',error:e.message}})),api.adminUsers({page,limit:20,search:search||undefined,isSuspended:status||undefined})]);setStats(s.data);setHealth(h.data);setUsers(u.data.users||[]);setPagination(u.data.pagination||{page,totalPages:1,total:0});}catch(e){toast.error(e.message);}finally{setLoading(false);setRefreshing(false);}},[page,search,status,toast]);
-  useEffect(()=>{load();},[load]);
-  async function submit(){if(!target)return;setSaving(true);try{const next=!target.isSuspended;const r=await api.suspendUser(target.id,{isSuspended:next,reason:next?reason.trim()||undefined:undefined});toast.success(`${r.data.user.email} ${next?'suspended':'reactivated'}.`);setTarget(null);setReason('');load(true);}catch(e){toast.error(e.message);}finally{setSaving(false);}}
-  const queueHealth=health?.queues?.status;
-  return <Shell title="Admin" actions={<Button onClick={()=>load(true)} disabled={refreshing}><RefreshCw size={15}/>Refresh</Button>}><div className="page-wrap admin-page"><div className="page-heading"><div className="eyebrow">OPERATIONS</div><h1>Platform overview</h1><p>Account activity, webhook volume, and API infrastructure signals.</p></div>{loading&&!stats?<div className="loading-panel"><Spinner label="Loading platform data"/></div>:<><div className="admin-stat-grid"><Stat label="Users" value={stats?.users?.total||0} detail={`${stats?.users?.active||0} active · ${stats?.users?.suspended||0} suspended`} icon={Users}/><Stat label="Endpoints" value={stats?.endpoints?.total||0} detail="Configured receivers" icon={Webhook}/><Stat label="Events · 24h" value={stats?.events?.last24h||0} detail={`${stats?.events?.total||0} captured overall`} icon={Activity}/><Stat label="Deliveries · 24h" value={stats?.deliveries?.last24h||0} detail={`${stats?.deliveries?.failed||0} failed overall`} icon={Server}/></div><section className="infra-panel"><div className="infra-title"><div><div className="eyebrow">INFRASTRUCTURE</div><h2>Service checks</h2></div><span>{health?.uptimeSeconds!=null?`API uptime ${Math.floor(health.uptimeSeconds/3600)}h ${Math.floor(health.uptimeSeconds%3600/60)}m`:'API uptime —'}</span></div><div className="infra-grid"><Infra icon={Database} name="MongoDB" value={health?.checks?.mongodb?.status||'unknown'}/><Infra icon={Server} name="Redis" value={health?.checks?.redis?.status||'unknown'}/><Infra icon={Activity} name="Queue access" value={queueHealth||'unknown'} detail="Redis queue stats are readable; this is not a worker heartbeat."/></div></section><section className="users-panel"><div className="users-toolbar"><div><h2>Accounts <span>{pagination.total}</span></h2><p>Search and manage user access.</p></div><div className="user-filters"><label className="search-box"><Search size={15}/><input placeholder="Search name or email" value={query} onChange={(e)=>setQuery(e.target.value)}/></label><select value={status} onChange={(e)=>{setStatus(e.target.value);setPage(1);}} aria-label="Filter account status"><option value="">All accounts</option><option value="false">Active</option><option value="true">Suspended</option></select></div></div><div className="table-scroll"><table className="data-table users-table"><thead><tr><th>ACCOUNT</th><th>ROLE</th><th>STATUS</th><th>LAST SIGN IN</th><th></th></tr></thead><tbody>{users.map((person)=><tr key={person.id}><td><b>{person.name}</b><small>{person.email}</small></td><td><Badge tone={person.role==='admin'?'info':'neutral'}>{person.role}</Badge></td><td><Badge tone={person.isSuspended?'bad':'good'}>{person.isSuspended?'Suspended':'Active'}</Badge></td><td>{time(person.lastLoginAt)}</td><td className="align-right"><Button size="small" kind={person.isSuspended?'secondary':'danger'} disabled={String(person.id)===String(currentUser?.id)} onClick={()=>{setTarget(person);setReason('');}}>{String(person.id)===String(currentUser?.id)?'Current user':person.isSuspended?'Reactivate':'Suspend'}</Button></td></tr>)}</tbody></table>{users.length===0&&<div className="table-empty">No accounts match these filters.</div>}</div>{pagination.totalPages>1&&<div className="pagination"><span>Page {pagination.page} of {pagination.totalPages}</span><div><Button size="small" disabled={page<=1} onClick={()=>setPage((x)=>Math.max(1,x-1))}><ChevronLeft size={14}/>Previous</Button><Button size="small" disabled={page>=pagination.totalPages} onClick={()=>setPage((x)=>Math.min(pagination.totalPages,x+1))}>Next<ChevronRight size={14}/></Button></div></div>}</section></>}</div><Modal open={Boolean(target)} onClose={()=>setTarget(null)} title={`${target?.isSuspended?'Reactivate':'Suspend'} ${target?.email||'account'}?`} description={target?.isSuspended?'This account can sign in again after reactivation.':'Active refresh sessions will be revoked and the user will be signed out.'} footer={<><Button onClick={()=>setTarget(null)} disabled={saving}>Cancel</Button><Button kind={target?.isSuspended?'primary':'danger'} onClick={submit} disabled={saving}>{saving?'Saving…':target?.isSuspended?'Reactivate account':'Suspend account'}</Button></>}>
-      {!target?.isSuspended&&<Field label="Reason (optional)"><input value={reason} maxLength={500} onChange={(e)=>setReason(e.target.value)} placeholder="Abuse, testing, or policy reason"/></Field>}
-    </Modal></Shell>;
+export function Admin() {
+  const { user: currentUser } = useAuth();
+  const toast = useToast();
+
+  const [stats, setStats] = useState(null);
+  const [health, setHealth] = useState(null);
+  const [users, setUsers] = useState([]);
+  const [query, setQuery] = useState('');
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('');
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [target, setTarget] = useState(null);
+  const [reason, setReason] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setSearch(query.trim());
+      setPage(1);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  const load = useCallback(
+    async (quiet = false) => {
+      if (quiet) setRefreshing(true);
+      else setLoading(true);
+      try {
+        const [s, h, u] = await Promise.all([
+          api.adminStats(),
+          api.adminHealth().catch((e) => ({ data: { status: 'degraded', error: e.message } })),
+          api.adminUsers({
+            page,
+            limit: 20,
+            search: search || undefined,
+            isSuspended: status || undefined,
+          }),
+        ]);
+        setStats(s.data);
+        setHealth(h.data);
+        setUsers(u.data.users || []);
+        setPagination(u.data.pagination || { page, totalPages: 1, total: 0 });
+      } catch (e) {
+        toast.error(e.message);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [page, search, status, toast]
+  );
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function submitSuspend() {
+    if (!target) return;
+    setSaving(true);
+    try {
+      const next = !target.isSuspended;
+      const r = await api.suspendUser(target.id, {
+        isSuspended: next,
+        reason: next ? reason.trim() || undefined : undefined,
+      });
+      toast.success(`${r.data.user.email} ${next ? 'suspended' : 'reactivated'}.`);
+      setTarget(null);
+      setReason('');
+      load(true);
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const queueHealth = health?.queues?.status || 'unknown';
+
+  return (
+    <Shell
+      title="Admin"
+      actions={
+        <Button onClick={() => load(true)} disabled={refreshing}>
+          <RefreshCw size={14} />
+          Refresh
+        </Button>
+      }
+    >
+      <div className="page-wrap admin-page">
+        <PageHeader
+          eyebrow="OPERATIONS"
+          title="Platform overview"
+          description="Account activity, webhook throughput, and API infrastructure readiness."
+        />
+
+        {loading && !stats ? (
+          <SkeletonList rows={4} />
+        ) : (
+          <>
+            <div className="admin-stat-grid">
+              <StatCard
+                label="Users"
+                value={stats?.users?.total || 0}
+                detail={`${stats?.users?.active || 0} active · ${stats?.users?.suspended || 0} suspended`}
+                icon={Users}
+              />
+              <StatCard
+                label="Endpoints"
+                value={stats?.endpoints?.total || 0}
+                detail="Configured receivers"
+                icon={Webhook}
+              />
+              <StatCard
+                label="Events · 24h"
+                value={stats?.events?.last24h || 0}
+                detail={`${(stats?.events?.total || 0).toLocaleString()} captured overall`}
+                icon={Activity}
+              />
+              <StatCard
+                label="Deliveries · 24h"
+                value={stats?.deliveries?.last24h || 0}
+                detail={`${stats?.deliveries?.failed || 0} failed overall`}
+                icon={Server}
+              />
+            </div>
+
+            <section className="infra-panel">
+              <div className="infra-title">
+                <div>
+                  <div className="eyebrow">INFRASTRUCTURE</div>
+                  <h2>Service checks</h2>
+                </div>
+                <span>API uptime {formatUptime(health?.uptimeSeconds)}</span>
+              </div>
+
+              <div className="infra-grid">
+                <Infra
+                  icon={Database}
+                  name="MongoDB"
+                  value={health?.checks?.mongodb?.status || 'unknown'}
+                />
+                <Infra
+                  icon={Server}
+                  name="Redis"
+                  value={health?.checks?.redis?.status || 'unknown'}
+                />
+                <Infra
+                  icon={Activity}
+                  name="Queue access"
+                  value={queueHealth}
+                  detail="Redis queue stats readable (not a worker heartbeat)."
+                />
+              </div>
+            </section>
+
+            <section className="users-panel">
+              <div className="users-toolbar">
+                <div>
+                  <h2>
+                    Accounts <span>{pagination.total}</span>
+                  </h2>
+                  <p>Search and manage user access across the workspace.</p>
+                </div>
+
+                <div className="user-filters">
+                  <SearchInput
+                    value={query}
+                    onChange={setQuery}
+                    placeholder="Search name or email"
+                    label="Search user accounts"
+                  />
+                  <Select
+                    className="user-filter-select"
+                    ariaLabel="Filter account status"
+                    value={status}
+                    onChange={(next) => {
+                      setStatus(next);
+                      setPage(1);
+                    }}
+                    options={[
+                      { value: '', label: 'All accounts' },
+                      { value: 'false', label: 'Active' },
+                      { value: 'true', label: 'Suspended' },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              <div className="table-scroll">
+                <table className="data-table users-table">
+                  <thead>
+                    <tr>
+                      <th>ACCOUNT</th>
+                      <th>ROLE</th>
+                      <th>STATUS</th>
+                      <th>LAST SIGN IN</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {users.map((person) => {
+                      const isSelf = String(person.id) === String(currentUser?.id);
+                      return (
+                        <tr key={person.id}>
+                          <td>
+                            <b>{person.name}</b>
+                            <small>{person.email}</small>
+                          </td>
+                          <td>
+                            <Badge tone={person.role === 'admin' ? 'info' : 'neutral'}>
+                              {person.role}
+                            </Badge>
+                          </td>
+                          <td>
+                            <Badge tone={person.isSuspended ? 'bad' : 'good'}>
+                              {person.isSuspended ? 'Suspended' : 'Active'}
+                            </Badge>
+                          </td>
+                          <td>{time(person.lastLoginAt)}</td>
+                          <td className="align-right">
+                            <Button
+                              size="small"
+                              kind={person.isSuspended ? 'secondary' : 'danger'}
+                              disabled={isSelf}
+                              onClick={() => {
+                                setTarget(person);
+                                setReason('');
+                              }}
+                            >
+                              {isSelf ? 'Current user' : person.isSuspended ? 'Reactivate' : 'Suspend'}
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                {users.length === 0 && (
+                  <div className="table-empty">No accounts match these filters.</div>
+                )}
+              </div>
+
+              <Pagination
+                page={pagination.page}
+                pages={pagination.totalPages}
+                onPage={(next) => setPage(next)}
+              />
+            </section>
+          </>
+        )}
+      </div>
+
+      <ConfirmModal
+        open={Boolean(target)}
+        title={`${target?.isSuspended ? 'Reactivate' : 'Suspend'} ${target?.email || 'account'}?`}
+        description={
+          target?.isSuspended
+            ? 'This account will be able to sign in again immediately.'
+            : 'Active refresh sessions will be revoked and the user will be signed out.'
+        }
+        confirmLabel={target?.isSuspended ? 'Reactivate account' : 'Suspend account'}
+        confirmKind={target?.isSuspended ? 'primary' : 'danger'}
+        busy={saving}
+        onConfirm={submitSuspend}
+        onClose={() => setTarget(null)}
+      >
+        {!target?.isSuspended && (
+          <Field label="Reason (optional)">
+            <input
+              value={reason}
+              maxLength={500}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Abuse, testing, or policy reason"
+            />
+          </Field>
+        )}
+      </ConfirmModal>
+    </Shell>
+  );
 }
-function Stat({label,value,detail,icon:Icon}){return <div className="stat-card admin-stat"><div className="stat-label">{label}<Icon size={15}/></div><strong>{Number(value).toLocaleString()}</strong><span>{detail}</span></div>;}
-function Infra({icon:Icon,name,value,detail}){return <div className="infra-item"><span className="infra-icon"><Icon size={16}/></span><div><b>{name}</b><small>{detail||'Readiness probe'}</small></div><Badge tone={value==='up'?'good':value==='ready'?'good':'bad'}>{value}</Badge></div>;}
+
+function Infra({ icon: Icon, name, value, detail }) {
+  return (
+    <div className="infra-item">
+      <span className="infra-icon">
+        <Icon size={16} />
+      </span>
+      <div>
+        <b>{name}</b>
+        <small>{detail || 'Readiness probe'}</small>
+      </div>
+      <Badge tone={statusTone(value)}>{value}</Badge>
+    </div>
+  );
+}

@@ -1,18 +1,41 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, Check, ChevronRight, Eye, EyeOff, Fingerprint, Layers3, LockKeyhole, Webhook } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  Fingerprint,
+  Layers3,
+  LockKeyhole,
+  RotateCcw,
+  Webhook,
+} from 'lucide-react';
 import { useAuth } from './state/auth.jsx';
 import { useToast } from './state/toast.jsx';
-import { Button, Badge, ErrorBlock } from './components/ui.jsx';
+import { Badge, Button, ErrorBlock, JsonBlock, MethodBadge, Spinner } from './components/ui.jsx';
+import { HeroNetwork } from './components/hero-network.jsx';
+import { Typewriter } from './components/typewriter.jsx';
+import { Reveal } from './components/scroll-reveal.jsx';
+import { Shell } from './components/shell.jsx';
 import { Dashboard } from './pages/dashboard.jsx';
 import { EndpointPage } from './pages/endpoint.jsx';
 import { Settings } from './pages/settings.jsx';
 import { Admin } from './pages/admin.jsx';
-import { Shell } from './components/shell.jsx';
 
 function Protected({ children, admin = false }) {
-  const { user, loading, isAdmin } = useAuth(); const location = useLocation();
-  if (loading) return <div className="boot-screen"><i className="spinner" />Restoring session</div>;
+  const { user, loading, isAdmin } = useAuth();
+  const location = useLocation();
+
+  if (loading) {
+    return (
+      <div className="boot-screen">
+        <Spinner label="Restoring session…" />
+      </div>
+    );
+  }
   if (!user) return <Navigate to="/login" state={{ from: location }} replace />;
   if (admin && !isAdmin) return <Navigate to="/dashboard" replace />;
   return children;
@@ -20,18 +43,551 @@ function Protected({ children, admin = false }) {
 
 function Landing() {
   const { user, loading } = useAuth();
+
   if (!loading && user) return <Navigate to="/dashboard" replace />;
-  return <div className="landing"><header className="landing-nav"><Link className="brand" to="/"><span className="brand-mark"><Webhook size={17} /></span>hooklab</Link><div className="landing-links"><a href="#workflow">How it works</a><a href="#features">Features</a><Link className="text-link" to="/login">Sign in <ArrowRight size={15} /></Link></div></header><main className="hero"><div className="hero-copy"><div className="eyebrow"><span className="live-dot" />A workspace for webhook development</div><h1>See what your<br />webhooks <em>actually do.</em></h1><p className="hero-lede">Capture requests, inspect every detail, and replay deliveries against your app. A quiet, useful place to debug the part of your system that usually happens in the background.</p><div className="hero-ctas"><Link to="/register" className="button primary">Create your workspace <ArrowRight size={16} /></Link><Link to="/login" className="button secondary">Sign in</Link></div><div className="hero-proof"><span><Check size={14} />No setup beyond a URL</span><span><Check size={14} />Replay safely to staging</span></div></div><div className="hero-visual"><div className="console-top"><span className="console-dots"><i /><i /><i /></span><span>events / recent</span><span className="console-live"><span className="live-dot" />LIVE</span></div><div className="console-meta"><span>REQUEST</span><span>CHECKS</span><span>RECEIVED</span></div>{[['POST','/hooks/ep_7m3q…','VALID','now'],['POST','/hooks/ep_7m3q…','INVALID','12s'],['PATCH','/hooks/ep_7m3q…','VALID','1m'],['POST','/hooks/ep_7m3q…','VALID','4m']].map(([method,path,status,when],i)=><div className={`console-row ${i===0?'selected':''}`} key={i}><span className={`method method-${method.toLowerCase()}`}>{method}</span><code>{path}</code><span className={`status-word ${status.toLowerCase()}`}>{status}</span><small>{when}</small></div>)}<div className="console-detail"><div className="detail-title"><span><span className="method method-post">POST</span> <code>evt_65f2a1c</code></span><span className="detail-time">received just now</span></div><pre>{'{\n  "type": "invoice.paid",\n  "data": {\n    "customer": "cus_2n…",\n    "amount": 4200\n  }\n}'}</pre><div className="console-check"><Fingerprint size={14} /><span>Signature verified</span><i>HMAC · SHA256</i></div></div></div><div className="hero-caption">A clearer view of the requests your code already receives.</div></main><section className="landing-band" id="features"><div className="band-label">THE ESSENTIALS</div><div className="feature-grid"><article><Layers3 size={19} /><h2>Catch the whole request</h2><p>Headers, query, raw body, parsed JSON, response status, and source details stay together.</p></article><article><Fingerprint size={19} /><h2>Check signatures and shape</h2><p>Verify HMAC-SHA256 and validate JSON fields at the receiver, with errors you can inspect.</p></article><article><Check size={19} /><h2>Replay with context</h2><p>Send a captured payload to a destination and follow retries, attempts, and outcomes.</p></article></div></section><section id="workflow" className="workflow"><div><div className="band-label">A SMALLER DEBUG LOOP</div><h2>From request to answer<br />without switching tools.</h2></div><ol><li><span>01</span><div><b>Create an endpoint</b><p>Get a unique URL and optionally enable signature and payload checks.</p></div></li><li><span>02</span><div><b>Send a webhook</b><p>Point a provider or local test request at the endpoint.</p></div></li><li><span>03</span><div><b>Inspect and replay</b><p>Open the event, compare payloads, then replay to a safe destination.</p></div></li></ol></section><footer className="landing-footer"><Link className="brand" to="/"><span className="brand-mark"><Webhook size={15} /></span>hooklab</Link><span>Built for the details behind the request.</span><Link to="/register">Get started <ArrowRight size={14} /></Link></footer></div>;
+
+  return (
+    <div className="landing">
+      <header className="landing-nav">
+        <Link className="brand" to="/">
+          <span className="brand-mark">
+            <Webhook size={16} />
+          </span>
+          <span>hooklab</span>
+        </Link>
+
+        <nav className="landing-links" aria-label="Landing navigation">
+          <a href="#features">Features</a>
+          <a href="#workflow">How it works</a>
+        </nav>
+
+        <div className="landing-nav-actions">
+          <Link className="button ghost small" to="/login">
+            Sign in
+          </Link>
+          <Link className="button primary small" to="/register">
+            Get started
+            <ArrowRight size={14} />
+          </Link>
+        </div>
+      </header>
+
+      <main>
+        <section className="hero">
+          <div className="hero-copy hero-enter">
+            <div className="hero-eyebrow">
+              <span className="live-dot" aria-hidden="true" />
+              Webhook debugging workspace
+            </div>
+
+            <h1>
+              See what your
+              <br />
+              webhooks <em>actually do.</em>
+            </h1>
+
+            <Typewriter />
+
+            <p className="hero-lede">
+              Capture every incoming request, inspect headers and raw payloads in real time, verify
+              HMAC signatures, and replay deliveries safely against your staging app.
+            </p>
+
+            <div className="hero-ctas">
+              <Link to="/register" className="button primary large cta-arrow">
+                Create your workspace
+                <ArrowRight size={16} />
+              </Link>
+              <Link to="/login" className="button secondary large">
+                Sign in
+              </Link>
+            </div>
+
+            <div className="hero-proof">
+              <span>
+                <Check size={14} />
+                Ready in one URL
+              </span>
+              <span>
+                <Check size={14} />
+                Live Socket.IO stream
+              </span>
+              <span>
+                <Check size={14} />
+                SSRF-safe replay
+              </span>
+            </div>
+          </div>
+
+          <div className="hero-visual-enter">
+            <HeroNetwork />
+          </div>
+        </section>
+
+        <section className="landing-band" id="features">
+          <Reveal className="section-head">
+            <div className="band-label">THE ESSENTIALS</div>
+            <h2>Everything you need to debug async integrations.</h2>
+            <p>
+              Stop tailing blind logs or triggering live payments just to verify a webhook handler.
+            </p>
+          </Reveal>
+
+          <div className="feature-grid">
+            <Reveal as="article" delay={0} className="feature-card">
+              <div className="feature-icon">
+                <Layers3 size={18} />
+              </div>
+              <h3>Capture the whole request</h3>
+              <p>
+                Headers, query parameters, raw body bytes, parsed JSON, source IP, and timing stay
+                together with configurable retention.
+              </p>
+              <div className="feature-meta">
+                <span>Raw body</span>
+                <span>·</span>
+                <span>Parsed JSON</span>
+                <span>·</span>
+                <span>Auto-expiry</span>
+              </div>
+            </Reveal>
+
+            <Reveal as="article" delay={90} className="feature-card">
+              <div className="feature-icon">
+                <Fingerprint size={18} />
+              </div>
+              <h3>Verify signatures &amp; shape</h3>
+              <p>
+                Validate HMAC-SHA256 signatures against the exact raw body and assert required JSON
+                dot-paths without dropping invalid payloads.
+              </p>
+              <div className="feature-meta">
+                <span>HMAC-SHA256</span>
+                <span>·</span>
+                <span>Dot-path rules</span>
+                <span>·</span>
+                <span>Event timeline</span>
+              </div>
+            </Reveal>
+
+            <Reveal as="article" delay={180} className="feature-card">
+              <div className="feature-icon">
+                <RotateCcw size={18} />
+              </div>
+              <h3>Replay with full context</h3>
+              <p>
+                Re-send any captured webhook or batch-replay failed deliveries with idempotency
+                keys, automatic retries, and attempt history.
+              </p>
+              <div className="feature-meta">
+                <span>Idempotency keys</span>
+                <span>·</span>
+                <span>3 retries</span>
+                <span>·</span>
+                <span>Batch replay</span>
+              </div>
+            </Reveal>
+          </div>
+        </section>
+
+        <section id="workflow" className="workflow">
+          <Reveal>
+            <div className="band-label">A SMALLER DEBUG LOOP</div>
+            <h2>
+              From request to answer
+              <br />
+              without switching tools.
+            </h2>
+            <p className="workflow-sub">
+              Point Stripe, GitHub, or any local script at HookLab and watch every event land live.
+            </p>
+            <Link to="/register" className="button primary cta-arrow">
+              Create your first endpoint
+              <ArrowRight size={15} />
+            </Link>
+          </Reveal>
+
+          <ol>
+            <Reveal as="li" delay={60}>
+              <span>01</span>
+              <div>
+                <b>Create a receiver endpoint</b>
+                <p>
+                  Get a unique ingestion URL and optionally enable HMAC signature verification,
+                  payload validation rules, and a default replay destination.
+                </p>
+              </div>
+            </Reveal>
+            <Reveal as="li" delay={140}>
+              <span>02</span>
+              <div>
+                <b>Send or forward webhooks</b>
+                <p>
+                  Point your provider or local curl test at the receiver URL. Events stream straight
+                  into your inspector over Socket.IO.
+                </p>
+              </div>
+            </Reveal>
+            <Reveal as="li" delay={220}>
+              <span>03</span>
+              <div>
+                <b>Inspect, compare, and replay</b>
+                <p>
+                  Diff two captured payloads side-by-side, check signature failures, and replay
+                  events to your destination with full attempt logs.
+                </p>
+              </div>
+            </Reveal>
+          </ol>
+        </section>
+
+        <Reveal as="section" className="cta-band">
+          <div>
+            <h2>Ready to see every webhook clearly?</h2>
+            <p>Spin up your workspace and start capturing requests in under a minute.</p>
+          </div>
+          <Link to="/register" className="button primary large cta-arrow">
+            Create free workspace
+            <ArrowRight size={16} />
+          </Link>
+        </Reveal>
+      </main>
+
+      <footer className="landing-footer">
+        <Link className="brand" to="/">
+          <span className="brand-mark">
+            <Webhook size={14} />
+          </span>
+          <span>hooklab</span>
+        </Link>
+        <span>Built for developers debugging the requests behind the scenes.</span>
+        <Link className="text-link" to="/register">
+          Get started
+          <ArrowRight size={14} />
+        </Link>
+      </footer>
+    </div>
+  );
 }
 
 function Auth({ mode }) {
-  const [kind,setKind]=useState(mode),[name,setName]=useState(''),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[show,setShow]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
-  const auth=useAuth(),toast=useToast(),navigate=useNavigate(),location=useLocation();
-  if(auth.loading)return <div className="boot-screen"><i className="spinner"/>Restoring session</div>;
-  if(auth.user)return <Navigate to="/dashboard" replace/>;
-  async function submit(event){event.preventDefault();setBusy(true);setError('');try{if(kind==='register'){await auth.register({name:name.trim(),email:email.trim(),password});toast.success('Workspace created.');}else{await auth.login({email:email.trim(),password});toast.success('Welcome back.');}navigate(location.state?.from?.pathname||'/dashboard',{replace:true});}catch(err){setError(err.message);}finally{setBusy(false);}}
-  return <div className="auth-screen"><div className="auth-left"><Link className="brand" to="/"><span className="brand-mark"><Webhook size={17}/></span>hooklab</Link><div className="auth-box"><div className="eyebrow">WEBHOOK WORKSPACE</div><h1>{kind==='login'?'Good to have you back.':'Start with a clean slate.'}</h1><p>{kind==='login'?'Sign in to continue inspecting your webhook traffic.':'Create your workspace and your first receiver URL.'}</p><div className="auth-switch"><button className={kind==='login'?'selected':''} onClick={()=>{setKind('login');setError('');}}>Sign in</button><button className={kind==='register'?'selected':''} onClick={()=>{setKind('register');setError('');}}>Create account</button></div><ErrorBlock error={error}/><form className="form-stack" onSubmit={submit}>{kind==='register'&&<label className="field"><span>Name</span><input autoComplete="name" value={name} onChange={(e)=>setName(e.target.value)} minLength={2} maxLength={100} required placeholder="Your name"/></label>}<label className="field"><span>Email</span><input type="email" autoComplete="email" value={email} onChange={(e)=>setEmail(e.target.value)} required placeholder="you@company.com"/></label><label className="field"><span>Password</span><div className="password-wrap"><input type={show?'text':'password'} autoComplete={kind==='login'?'current-password':'new-password'} value={password} onChange={(e)=>setPassword(e.target.value)} minLength={kind==='register'?8:1} maxLength={128} required placeholder={kind==='register'?'At least 8 characters':'Your password'}/><button type="button" aria-label={show?'Hide password':'Show password'} onClick={()=>setShow(!show)}>{show?<EyeOff size={16}/>:<Eye size={16}/>}</button></div></label><Button kind="primary" className="full-width" disabled={busy}>{busy?'One moment…':kind==='login'?'Sign in':'Create account'}<ArrowRight size={16}/></Button></form><div className="auth-footnote"><LockKeyhole size={14}/>Refresh sessions use an HttpOnly cookie.</div></div><div className="auth-bottom"><span>Capture. Inspect. Replay.</span><Link to="/">Back to HookLab <ChevronRight size={13}/></Link></div></div><div className="auth-right"><div className="auth-art"><div className="art-kicker">REQUEST INSPECTOR <span>01 / 03</span></div><div className="art-heading">Know what<br/>arrived.</div><div className="art-path"><span className="method method-post">POST</span><code>/hooks/ep_9f3a…</code><Badge tone="good">200 OK</Badge></div><div className="art-code"><div><span className="code-key">"event"</span>: <span className="code-string">"invoice.paid"</span>,</div><div><span className="code-key">"data"</span>: {'{'}</div><div className="indent"><span className="code-key">"amount"</span>: <span className="code-number">4900</span>,</div><div className="indent"><span className="code-key">"currency"</span>: <span className="code-string">"usd"</span></div><div>{'}'}</div></div><div className="art-timeline"><div><i className="timeline-dot good"/><b>Request received</b><span>18 ms</span></div><div><i className="timeline-dot good"/><b>Signature verified</b><span>HMAC-SHA256</span></div><div><i className="timeline-dot"/><b>Waiting for inspection</b><span>now</span></div></div><div className="art-footer">The payload, the checks, and what happened next.</div></div></div></div>;
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const auth = useAuth();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    setError('');
+  }, [mode]);
+
+  if (auth.loading) {
+    return (
+      <div className="boot-screen">
+        <Spinner label="Restoring session…" />
+      </div>
+    );
+  }
+  if (auth.user) return <Navigate to="/dashboard" replace />;
+
+  const isRegister = mode === 'register';
+
+  function switchMode(next) {
+    if (next === mode) return;
+    setError('');
+    navigate(next === 'register' ? '/register' : '/login', {
+      replace: true,
+      state: location.state,
+    });
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      if (isRegister) {
+        await auth.register({ name: name.trim(), email: email.trim(), password });
+        toast.success('Workspace created.');
+      } else {
+        await auth.login({ email: email.trim(), password });
+        toast.success('Welcome back.');
+      }
+      navigate(location.state?.from?.pathname || '/dashboard', { replace: true });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="auth-screen">
+      <div className="auth-left">
+        <Link className="brand" to="/">
+          <span className="brand-mark">
+            <Webhook size={16} />
+          </span>
+          <span>hooklab</span>
+        </Link>
+
+        <div className="auth-box">
+          <div className="eyebrow">WEBHOOK WORKSPACE</div>
+          <h1>{isRegister ? 'Start with a clean slate.' : 'Good to have you back.'}</h1>
+          <p>
+            {isRegister
+              ? 'Create your workspace and configure your first webhook receiver URL.'
+              : 'Sign in to continue inspecting your webhook streams and deliveries.'}
+          </p>
+
+          <div className="auth-switch" role="tablist" aria-label="Authentication mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!isRegister}
+              className={!isRegister ? 'selected' : ''}
+              onClick={() => switchMode('login')}
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isRegister}
+              className={isRegister ? 'selected' : ''}
+              onClick={() => switchMode('register')}
+            >
+              Create account
+            </button>
+          </div>
+
+          <ErrorBlock error={error} />
+
+          <form className="form-stack" onSubmit={submit} style={{ marginTop: error ? 14 : 0 }}>
+            {isRegister && (
+              <label className="field">
+                <span>Name</span>
+                <input
+                  autoComplete="name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  minLength={2}
+                  maxLength={100}
+                  required
+                  placeholder="Your name"
+                />
+              </label>
+            )}
+
+            <label className="field">
+              <span>Email</span>
+              <input
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                placeholder="you@company.com"
+              />
+            </label>
+
+            <label className="field">
+              <span>Password</span>
+              <div className="password-wrap">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete={isRegister ? 'new-password' : 'current-password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  minLength={isRegister ? 8 : 1}
+                  maxLength={128}
+                  required
+                  placeholder={isRegister ? 'At least 8 characters' : 'Your password'}
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+              {isRegister && <small>Use at least 8 characters for your account password.</small>}
+            </label>
+
+            <Button kind="primary" type="submit" className="full-width" disabled={busy}>
+              {busy ? 'One moment…' : isRegister ? 'Create account' : 'Sign in'}
+              <ArrowRight size={16} />
+            </Button>
+          </form>
+
+          <div className="auth-footnote">
+            <LockKeyhole size={14} />
+            <span>Short-lived access tokens with HttpOnly refresh cookies.</span>
+          </div>
+        </div>
+
+        <div className="auth-bottom">
+          <span>Capture · Inspect · Replay</span>
+          <Link to="/">
+            Back to HookLab
+            <ChevronRight size={13} />
+          </Link>
+        </div>
+      </div>
+
+      <div className="auth-right" aria-hidden="true">
+        <div className="auth-art">
+          <div className="art-kicker">
+            <span>REQUEST INSPECTOR</span>
+            <span>LIVE</span>
+          </div>
+          <div className="art-heading">
+            Know what
+            <br />
+            arrived.
+          </div>
+          <div className="art-path">
+            <MethodBadge method="POST" />
+            <code>/hooks/ep_stripe_billing</code>
+            <Badge tone="good">200 OK</Badge>
+          </div>
+          <div className="art-code">
+            <JsonBlock
+              value={{
+                event: 'invoice.paid',
+                data: {
+                  amount: 4900,
+                  currency: 'usd',
+                  customer: 'cus_R9m2kP7x',
+                },
+              }}
+            />
+          </div>
+          <div className="art-timeline">
+            <div>
+              <i className="timeline-dot good" />
+              <b>Request received</b>
+              <span>18 ms</span>
+            </div>
+            <div>
+              <i className="timeline-dot good" />
+              <b>Signature verified</b>
+              <span>HMAC-SHA256</span>
+            </div>
+            <div>
+              <i className="timeline-dot" />
+              <b>Ready for replay</b>
+              <span>now</span>
+            </div>
+          </div>
+          <div className="art-footer">
+            Every payload, header, signature check, and delivery attempt in one place.
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
-function NotFound(){return <Shell title="Not found"><div className="page-heading"><div className="eyebrow">404 · ROUTE NOT FOUND</div><h1>This page isn’t here.</h1><Link className="button primary" to="/dashboard">Back to endpoints</Link></div></Shell>;}
-export default function App(){return <Routes><Route path="/" element={<Landing/>}/><Route path="/login" element={<Auth mode="login"/>}/><Route path="/register" element={<Auth mode="register"/>}/><Route path="/dashboard" element={<Protected><Dashboard/></Protected>}/><Route path="/endpoints/:id" element={<Protected><EndpointPage/></Protected>}/><Route path="/settings" element={<Protected><Settings/></Protected>}/><Route path="/admin" element={<Protected admin><Admin/></Protected>}/><Route path="*" element={<NotFound/>}/></Routes>;}
+function NotFound() {
+  const { user } = useAuth();
+  const location = useLocation();
+
+  const content = (
+    <div className="not-found-wrap">
+      <div className="not-found-card">
+        <div className="not-found-code">404</div>
+        <h1>This route isn’t here.</h1>
+        <p>
+          The page you tried to open doesn’t exist or may have moved. Check the URL or head back to
+          your workspace.
+        </p>
+        <div className="not-found-path" title={location.pathname}>
+          {location.pathname}
+        </div>
+        <div className="not-found-actions">
+          <Link className="button primary" to={user ? '/dashboard' : '/'}>
+            <ArrowLeft size={15} />
+            {user ? 'Back to endpoints' : 'Back to home'}
+          </Link>
+          {user && (
+            <Link className="button secondary" to="/settings">
+              Account settings
+            </Link>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  if (user) {
+    return <Shell title="Not found">{content}</Shell>;
+  }
+
+  return (
+    <div className="not-found-standalone">
+      <header className="landing-nav" style={{ padding: '0 32px' }}>
+        <Link className="brand" to="/">
+          <span className="brand-mark">
+            <Webhook size={16} />
+          </span>
+          <span>hooklab</span>
+        </Link>
+        <Link className="button secondary small" to="/login">
+          Sign in
+        </Link>
+      </header>
+      {content}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/" element={<Landing />} />
+      <Route path="/login" element={<Auth mode="login" />} />
+      <Route path="/register" element={<Auth mode="register" />} />
+      <Route
+        path="/dashboard"
+        element={
+          <Protected>
+            <Dashboard />
+          </Protected>
+        }
+      />
+      <Route
+        path="/endpoints/:id"
+        element={
+          <Protected>
+            <EndpointPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/settings"
+        element={
+          <Protected>
+            <Settings />
+          </Protected>
+        }
+      />
+      <Route
+        path="/admin"
+        element={
+          <Protected admin>
+            <Admin />
+          </Protected>
+        }
+      />
+      <Route path="*" element={<NotFound />} />
+    </Routes>
+  );
+}

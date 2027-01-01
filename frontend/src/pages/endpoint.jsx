@@ -1,55 +1,1192 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { io } from 'socket.io-client';
-import { Activity, ArrowLeft, ArrowRight, CalendarDays, Check, ChevronLeft, ChevronRight, CircleAlert, Clock3, Copy, GitCompare, KeyRound, ListFilter, Pause, Play, RefreshCw, RotateCcw, Search, Settings2, ShieldCheck, Trash2, Webhook, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarDays,
+  CircleAlert,
+  GitCompare,
+  KeyRound,
+  Pause,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  Settings2,
+  ShieldCheck,
+  Trash2,
+  Webhook,
+  X,
+} from 'lucide-react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, getToken } from '../lib/api.js';
 import { useToast } from '../state/toast.jsx';
-import { Badge, Button, Copy as CopyText, Empty, Field, JsonBlock, Modal, Spinner, time, relative, shortId } from '../components/ui.jsx';
+import {
+  Badge,
+  Button,
+  ConfirmModal,
+  Copy as CopyText,
+  Empty,
+  Field,
+  IconButton,
+  JsonBlock,
+  MethodBadge,
+  Modal,
+  Pagination,
+  SearchInput,
+  Select,
+  SkeletonList,
+  Spinner,
+  Tabs,
+  relative,
+  shortId,
+  statusTone,
+  time,
+} from '../components/ui.jsx';
 import { EndpointForm } from '../components/endpoint-form.jsx';
 import { Shell } from '../components/shell.jsx';
 
-const methods=['','POST','GET','PUT','PATCH','DELETE','HEAD','OPTIONS'];
-function dateValue(value,end=false){if(!value)return undefined;return new Date(`${value}T${end?'23:59:59.999':'00:00:00'}`).toISOString();}
-function tone(status){if(['valid','succeeded','good'].includes(status))return 'good';if(['invalid','failed','error'].includes(status))return 'bad';if(['queued','in_progress','missing'].includes(status))return 'warn';return 'neutral';}
-function LabelValue({label,children}){return <div className="inspect-kv"><span>{label}</span><div>{children}</div></div>;}
+const METHODS = ['', 'POST', 'GET', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 
-export function EndpointPage(){
-  const {id}=useParams(),navigate=useNavigate(),toast=useToast(),[query,setQuery]=useSearchParams();
-  const [endpoint,setEndpoint]=useState(null),[events,setEvents]=useState([]),[meta,setMeta]=useState({page:1,totalPages:1,total:0}),[deliveries,setDeliveries]=useState([]),[deliveryMeta,setDeliveryMeta]=useState({page:1,totalPages:1,total:0}),[deliveryStatus,setDeliveryStatus]=useState('');
-  const [tab,setTab]=useState(query.get('tab')||'events'),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[filter,setFilter]=useState({search:'',method:'',signatureStatus:'',validationStatus:'',from:'',to:''}),[selected,setSelected]=useState(null),[timeline,setTimeline]=useState([]),[eventDeliveries,setEventDeliveries]=useState([]),[inspectLoading,setInspectLoading]=useState(false),[compareIds,setCompareIds]=useState([]),[compare,setCompare]=useState(null),[editOpen,setEditOpen]=useState(false),[deleteOpen,setDeleteOpen]=useState(false),[secret,setSecret]=useState(''),[replayTarget,setReplayTarget]=useState(null),[replayUrl,setReplayUrl]=useState(''),[batchOpen,setBatchOpen]=useState(false),[batchUrl,setBatchUrl]=useState(''),[deliveryDetail,setDeliveryDetail]=useState(null),[socketState,setSocketState]=useState('connecting');
-  const params=useMemo(()=>({page:meta.page,limit:20,search:filter.search.trim()||undefined,method:filter.method||undefined,signatureStatus:filter.signatureStatus||undefined,validationStatus:filter.validationStatus||undefined,from:dateValue(filter.from),to:dateValue(filter.to,true)}),[meta.page,filter]);
-  const loadEndpoint=useCallback(async()=>{try{const r=await api.endpoint(id);setEndpoint(r.data.endpoint);}catch(e){toast.error(e.message);navigate('/dashboard',{replace:true});}finally{setLoading(false);}},[id,navigate,toast]);
-  const loadEvents=useCallback(async(page=meta.page)=>{setBusy(true);try{const r=await api.events(id,{...params,page});setEvents(r.data||[]);setMeta(r.meta||{page,totalPages:1,total:0});}catch(e){toast.error(e.message);}finally{setBusy(false);}},[id,params,meta.page,toast]);
-  const loadDeliveries=useCallback(async(page=deliveryMeta.page,status=deliveryStatus)=>{setBusy(true);try{const r=await api.deliveries(id,{page,limit:20,status:status||undefined});setDeliveries(r.data||[]);setDeliveryMeta(r.meta||{page,totalPages:1,total:0});}catch(e){toast.error(e.message);}finally{setBusy(false);}},[id,deliveryMeta.page,deliveryStatus,toast]);
-  useEffect(()=>{loadEndpoint();},[loadEndpoint]);
-  useEffect(()=>{if(tab==='events')loadEvents(1);else if(tab==='deliveries')loadDeliveries(1);setQuery(tab==='events'?{}:{tab},{replace:true});},[id,tab,filter.search,filter.method,filter.signatureStatus,filter.validationStatus,filter.from,filter.to,deliveryStatus]);
-  useEffect(()=>{if(!endpoint||!getToken())return undefined;const configured=import.meta.env.VITE_WS_URL;const normalized=configured?.replace(/\/$/,'');const socketUrl=normalized?(normalized.endsWith('/ws')?normalized:`${normalized}/ws`):`${window.location.origin}/ws`;const socket=io(socketUrl,{path:'/socket.io',auth:{token:getToken()},transports:['websocket','polling'],reconnection:true});const join=()=>{setSocketState('live');socket.emit('endpoint:join',{endpointId:id},(ack)=>{if(!ack?.ok)setSocketState('offline');});};socket.on('connect',join);socket.on('disconnect',()=>setSocketState('offline'));socket.on('connect_error',()=>setSocketState('offline'));socket.on('webhook:received',(event)=>{setEvents((old)=>[event,...old.filter((x)=>x.id!==event.id)].slice(0,20));setMeta((old)=>({...old,total:old.total+1}));setEndpoint((old)=>old?{...old,eventCount:(old.eventCount||0)+1,lastEventAt:event.receivedAt}:old);});socket.on('delivery:updated',(delivery)=>setDeliveries((old)=>old.map((x)=>x.id===delivery.deliveryId?{...x,...delivery,id:delivery.deliveryId}:x)));if(socket.connected)join();return()=>{socket.emit('endpoint:leave',{endpointId:id});socket.disconnect();};},[id,endpoint?.id]);
-  async function openEvent(eventId){setSelected(null);setInspectLoading(true);try{const [e,t,d]=await Promise.all([api.event(eventId),api.timeline(eventId),api.eventDeliveries(eventId)]);setSelected(e.data.event);setTimeline(t.data||[]);setEventDeliveries(d.data||[]);}catch(err){toast.error(err.message);}finally{setInspectLoading(false);}}
-  async function batchReplay(){const target=batchUrl.trim()||undefined;if(!target&&!endpoint.destinationUrl){toast.error('Add a destination URL before queueing failed events.');return;}try{const r=await api.replayFailed(id,25,target);toast.success(`${r.data.queuedCount} failed events queued for replay.`);setBatchOpen(false);loadDeliveries(1);}catch(e){toast.error(e.message);}}
-  async function replay(){if(!selected)return;if(!replayUrl.trim()&&!endpoint.destinationUrl){toast.error('Add a destination URL or configure one in endpoint settings.');return;}try{await api.replay(selected.id,replayUrl.trim()||undefined);toast.success('Replay queued.');setReplayTarget(null);const [t,d]=await Promise.all([api.timeline(selected.id),api.eventDeliveries(selected.id)]);setTimeline(t.data||[]);setEventDeliveries(d.data||[]);if(tab==='deliveries')loadDeliveries(1);}catch(e){toast.error(e.message);}}
-  async function saveEndpoint(payload){setBusy(true);try{const r=await api.updateEndpoint(id,payload);setEndpoint(r.data.endpoint);setEditOpen(false);toast.success('Endpoint updated.');}catch(e){toast.error(e.message);}finally{setBusy(false);}}
-  async function rotate(){try{const r=await api.rotateSecret(id);setEndpoint(r.data.endpoint);setSecret(r.data.secretOnce);toast.success('Signing secret rotated.');}catch(e){toast.error(e.message);}}
-  async function remove(){setBusy(true);try{await api.deleteEndpoint(id);toast.success('Endpoint deleted.');navigate('/dashboard');}catch(e){toast.error(e.message);}finally{setBusy(false);}}
-  async function doCompare(){try{const r=await api.compare(id,compareIds[0],compareIds[1]);setCompare(r.data);}catch(e){toast.error(e.message);}}
-  if(loading)return <Shell title="Endpoint"><div className="page-wrap"><Spinner label="Loading endpoint"/></div></Shell>;
-  if(!endpoint)return null;
-  const receiver=endpoint.webhookUrl;
-  return <Shell title={endpoint.name} actions={<><span className={`socket-label ${socketState}`}><span className="health-dot"/>{socketState==='live'?'Live updates':socketState}</span><Button onClick={()=>tab==='events'?loadEvents():tab==='deliveries'?loadDeliveries():loadEndpoint()}><RefreshCw size={15}/>Refresh</Button></>}><div className="page-wrap endpoint-page"><div className="back-line"><Link to="/dashboard"><ArrowLeft size={14}/> All endpoints</Link><span>/</span><span>{endpoint.name}</span></div><div className="endpoint-head"><div className="endpoint-head-main"><div className="endpoint-name-line"><span className={`ep-status ${endpoint.isEnabled?'on':'off'}`}/><h1>{endpoint.name}</h1><Badge tone={endpoint.isEnabled?'good':'neutral'}>{endpoint.isEnabled?'Enabled':'Paused'}</Badge></div><p>{endpoint.description||'No description provided.'}</p><div className="receiver-inline"><span>RECEIVER URL</span><code>{receiver}</code><CopyText value={receiver}>Copy URL</CopyText></div></div><Button onClick={async()=>{try{const r=await api.toggleEndpoint(id,!endpoint.isEnabled);setEndpoint(r.data.endpoint);toast.success(endpoint.isEnabled?'Endpoint paused.':'Endpoint enabled.');}catch(e){toast.error(e.message);}}}>{endpoint.isEnabled?<><Pause size={14}/>Pause receiver</>:<><Play size={14}/>Enable receiver</>}</Button></div>
-    {secret&&<div className="secret-banner"><div className="secret-icon"><ShieldCheck size={18}/></div><div className="secret-copy"><strong>New signing secret</strong><p>This value will not be available again after you leave this page.</p><code>{secret}</code></div><CopyText value={secret}>Copy secret</CopyText><button className="dismiss" onClick={()=>setSecret('')} aria-label="Dismiss">×</button></div>}
-    <div className="endpoint-summary"><div><span>Captured events</span><b>{(endpoint.eventCount||0).toLocaleString()}</b></div><div><span>Last request</span><b>{relative(endpoint.lastEventAt)}</b></div><div><span>Signature check</span><b>{endpoint.signatureConfig?.enabled?'HMAC-SHA256':'Not configured'}</b></div><div><span>Retention</span><b>{endpoint.retentionDays} days</b></div></div>
-    <div className="tabs"><button className={tab==='events'?'selected':''} onClick={()=>setTab('events')}>Event stream <span>{meta.total}</span></button><button className={tab==='deliveries'?'selected':''} onClick={()=>setTab('deliveries')}>Deliveries <span>{deliveryMeta.total}</span></button><button className={tab==='settings'?'selected':''} onClick={()=>setTab('settings')}>Configuration</button></div>
-    {tab==='events'&&<section className="stream-section"><div className="filter-panel"><div className="filter-row"><label className="search-box"><Search size={15}/><input placeholder="Search paths or raw body" value={filter.search} onChange={(e)=>setFilter({...filter,search:e.target.value})}/></label><select aria-label="HTTP method" value={filter.method} onChange={(e)=>setFilter({...filter,method:e.target.value})}>{methods.map((m)=><option value={m} key={m}>{m||'All methods'}</option>)}</select><select aria-label="Signature result" value={filter.signatureStatus} onChange={(e)=>setFilter({...filter,signatureStatus:e.target.value})}>{['','valid','invalid','missing','not_configured'].map((m)=><option key={m} value={m}>{m?`Signature · ${m}`:'All signatures'}</option>)}</select><select aria-label="Validation result" value={filter.validationStatus} onChange={(e)=>setFilter({...filter,validationStatus:e.target.value})}>{['','valid','invalid','skipped_non_json','not_configured'].map((m)=><option key={m} value={m}>{m?`Payload · ${m}`:'All payload checks'}</option>)}</select></div><div className="filter-row filter-secondary"><div className="date-filter"><CalendarDays size={15}/><label>From <input type="date" value={filter.from} onChange={(e)=>setFilter({...filter,from:e.target.value})}/></label><label>To <input type="date" value={filter.to} onChange={(e)=>setFilter({...filter,to:e.target.value})}/></label></div><div className="compare-actions">{compareIds.length>0&&<span>{compareIds.length}/2 selected for compare</span>}<Button size="small" disabled={compareIds.length!==2} onClick={doCompare}><GitCompare size={14}/>Compare events</Button></div></div></div>
-    {compare&&<div className="compare-result"><div className="compare-head"><GitCompare size={16}/><b>Payload comparison</b><button className="icon-button" onClick={()=>setCompare(null)} aria-label="Close"><X size={16}/></button></div><JsonBlock value={compare}/></div>}
-    {inspectLoading&&<div className="loading-panel"><Spinner label="Opening event"/></div>}{events.length===0&&!busy?<Empty title="No matching requests" text={meta.total?'Adjust the filters to see more events.':'Send a webhook request to this endpoint and it will appear here.'}/>:<div className="event-layout"><div className="event-list">{events.map((event)=><button className={`event-row ${selected?.id===event.id?'current':''}`} key={event.id} onClick={()=>openEvent(event.id)}><span className={`method method-${event.method.toLowerCase()}`}>{event.method}</span><span className="event-path"><b>{event.path||`/hooks/${endpoint.slug}`}</b><small>{event.contentType||'Unknown content type'} · {event.bodySizeBytes} B</small></span><span className="event-checks"><Badge tone={tone(event.signatureStatus)}>{event.signatureStatus==='not_configured'?'No signature':event.signatureStatus}</Badge><Badge tone={tone(event.validationStatus)}>{event.validationStatus==='not_configured'?'No rules':event.validationStatus}</Badge></span><span className="event-date">{time(event.receivedAt)}</span><label className="compare-check" title="Select for comparison" onClick={(e)=>e.stopPropagation()}><input type="checkbox" checked={compareIds.includes(event.id)} onChange={()=>setCompareIds((old)=>old.includes(event.id)?old.filter((x)=>x!==event.id):old.length===2?[old[1],event.id]:[...old,event.id])}/></label><ArrowRight size={15}/></button>)}</div>{selected&&<EventInspector endpoint={endpoint} event={selected} timeline={timeline} deliveries={eventDeliveries} onClose={()=>setSelected(null)} onReplay={()=>{setReplayTarget(selected);setReplayUrl(endpoint.destinationUrl||'');}} onDelivery={async(deliveryId)=>{try{const r=await api.delivery(deliveryId);setDeliveryDetail(r.data.delivery);}catch(e){toast.error(e.message);}}}/>}</div>}
-    {meta.totalPages>1&&<Pagination page={meta.page} pages={meta.totalPages} onPage={loadEvents}/>}</section>}
-    {tab==='deliveries'&&<section className="stream-section"><div className="delivery-top"><div><h2>Delivery attempts</h2><p>Every replay, its queue state, and the response from the destination.</p></div><select className="delivery-filter" aria-label="Filter deliveries by status" value={deliveryStatus} onChange={(e)=>setDeliveryStatus(e.target.value)}><option value="">All statuses</option><option value="queued">Queued</option><option value="in_progress">In progress</option><option value="succeeded">Succeeded</option><option value="failed">Failed</option></select><Button kind="primary" onClick={()=>{setBatchUrl(endpoint.destinationUrl||'');setBatchOpen(true);}}><RotateCcw size={14}/>Replay failed · up to 25</Button></div><div className="delivery-table-wrap"><table className="data-table"><thead><tr><th>STATUS</th><th>EVENT</th><th>TARGET</th><th>HTTP</th><th>ATTEMPTS</th><th>QUEUED</th><th></th></tr></thead><tbody>{deliveries.map((d)=><tr key={d.id}><td><Badge tone={tone(d.status)}>{d.status}</Badge></td><td><button className="table-link" onClick={()=>{setTab('events');openEvent(d.eventId);}}>evt_{shortId(d.eventId)}</button></td><td className="url-cell" title={d.targetUrl}>{d.targetUrl}</td><td>{d.lastStatusCode||'—'}</td><td>{d.attemptCount}/{d.maxAttempts}</td><td>{time(d.createdAt)}</td><td><Button size="small" onClick={async()=>{try{const r=await api.delivery(d.id);setDeliveryDetail(r.data.delivery);}catch(e){toast.error(e.message);}}}>Details</Button></td></tr>)}</tbody></table>{deliveries.length===0&&<div className="table-empty">No delivery attempts yet. Open a captured event and replay it to start a delivery.</div>}</div>{deliveryMeta.totalPages>1&&<Pagination page={deliveryMeta.page} pages={deliveryMeta.totalPages} onPage={loadDeliveries}/>}</section>}
-    {tab==='settings'&&<section className="config-layout"><div className="config-card"><div className="section-title"><div><div className="eyebrow">RECEIVER CONFIGURATION</div><h2>How this endpoint behaves</h2></div><Button kind="primary" onClick={()=>setEditOpen(true)}><Settings2 size={14}/>Edit settings</Button></div><div className="config-grid"><div><span>Slug</span><code>{endpoint.slug}</code></div><div><span>Default replay destination</span><code>{endpoint.destinationUrl||'Not configured'}</code></div><div><span>Signature verification</span><b>{endpoint.signatureConfig?.enabled?`Enabled · ${endpoint.signatureConfig.headerName}`:'Disabled'}</b></div><div><span>Signing secret hint</span><b>{endpoint.signatureConfig?.secretHint||'—'}</b></div><div><span>Retention</span><b>{endpoint.retentionDays} days</b></div><div><span>Validation rules</span><b>{endpoint.validationRules?.length||0} configured</b></div></div>{endpoint.validationRules?.length>0&&<div className="rule-summary">{endpoint.validationRules.map((r,i)=><div key={i}><code>{r.field}</code><Badge>{r.type}</Badge><span>{r.required?'required':'optional'}</span>{r.enum&&<small>allowed: {r.enum.join(', ')}</small>}</div>)}</div>}</div><div className="config-card split-actions"><div><div className="eyebrow">SIGNING KEY</div><h3>Rotate signing secret</h3><p>Requests signed with the old secret will fail verification immediately. The new value is shown once.</p></div><Button onClick={rotate}><KeyRound size={14}/>Rotate secret</Button></div><div className="config-card split-actions destructive-card"><div><div className="eyebrow">DANGER ZONE</div><h3>Delete this endpoint</h3><p>The receiver stops accepting requests immediately. Event and delivery records are cleaned up asynchronously.</p></div><Button kind="danger" onClick={()=>setDeleteOpen(true)}><Trash2 size={14}/>Delete endpoint</Button></div></section>}
-  </div><EndpointForm open={editOpen} initial={endpoint} busy={busy} onClose={()=>setEditOpen(false)} onSave={saveEndpoint}/><Modal open={Boolean(replayTarget)} onClose={()=>setReplayTarget(null)} title="Replay this event" description="HookLab sends the saved raw request body to your destination. The destination is checked for unsafe network targets." footer={<><Button onClick={()=>setReplayTarget(null)}>Cancel</Button><Button kind="primary" onClick={replay}><RotateCcw size={14}/>Queue replay</Button></>}><div className="form-stack"><Field label="Destination URL"><input type="url" value={replayUrl} onChange={(e)=>setReplayUrl(e.target.value)} placeholder="https://your-app.dev/webhooks"/></Field><p className="form-note">Leave blank to use the endpoint’s default replay destination. Each queued replay is retried up to three times.</p></div></Modal><Modal open={batchOpen} onClose={()=>setBatchOpen(false)} title="Replay failed events" description="Queue up to 25 distinct failed events for delivery. Each replay gets its own retry history." footer={<><Button onClick={()=>setBatchOpen(false)}>Cancel</Button><Button kind="primary" onClick={batchReplay}><RotateCcw size={14}/>Queue failed events</Button></>}><div className="form-stack"><Field label="Destination URL"><input type="url" value={batchUrl} onChange={(e)=>setBatchUrl(e.target.value)} placeholder="https://your-app.dev/webhooks"/></Field><p className="form-note">Leave blank to use the endpoint default destination. The API validates the destination before queueing.</p></div></Modal><Modal open={deleteOpen} onClose={()=>setDeleteOpen(false)} title={`Delete “${endpoint.name}”?`} description="The webhook URL will stop accepting requests. Existing event and delivery history is removed in the background." footer={<><Button onClick={()=>setDeleteOpen(false)}>Keep endpoint</Button><Button kind="danger" disabled={busy} onClick={remove}><Trash2 size={14}/>Delete endpoint</Button></>}><p className="form-note">This cannot be undone.</p></Modal><Modal open={Boolean(deliveryDetail)} onClose={()=>setDeliveryDetail(null)} title="Delivery details" description={deliveryDetail?.targetUrl} width="wide" footer={<Button onClick={()=>setDeliveryDetail(null)}>Close</Button>}>{deliveryDetail&&<div className="delivery-detail"><div className="detail-stat-row"><div><span>Status</span><Badge tone={tone(deliveryDetail.status)}>{deliveryDetail.status}</Badge></div><div><span>Attempt count</span><b>{deliveryDetail.attemptCount} / {deliveryDetail.maxAttempts}</b></div><div><span>Idempotency key</span><code>{deliveryDetail.idempotencyKey}</code></div></div><h3>Attempt history</h3>{deliveryDetail.attempts?.length?deliveryDetail.attempts.map((attempt)=><article className="attempt-card" key={attempt.attemptNumber}><header><b>Attempt {attempt.attemptNumber}</b><span>{time(attempt.attemptedAt)}</span><Badge tone={attempt.responseStatus>=200&&attempt.responseStatus<300?'good':attempt.errorMessage?'bad':'warn'}>{attempt.responseStatus||attempt.errorMessage||'No response'}</Badge></header>{attempt.durationMs!=null&&<p>Duration: {attempt.durationMs} ms</p>}{attempt.errorMessage&&<pre className="error-pre">{attempt.errorMessage}</pre>}{attempt.responseBodySnippet&&<details><summary>Response body</summary><pre>{attempt.responseBodySnippet}</pre></details>}</article>):<div className="inline-empty">No attempts have been recorded yet. This delivery may still be queued.</div>}</div>}</Modal></Shell>;
+function dateValue(value, end = false) {
+  if (!value) return undefined;
+  return new Date(`${value}T${end ? '23:59:59.999' : '00:00:00'}`).toISOString();
 }
 
-function Pagination({page,pages,onPage}){return <div className="pagination"><span>Page {page} of {pages}</span><div><Button size="small" disabled={page<=1} onClick={()=>onPage(page-1)}><ChevronLeft size={14}/>Previous</Button><Button size="small" disabled={page>=pages} onClick={()=>onPage(page+1)}>Next<ChevronRight size={14}/></Button></div></div>;}
+function LabelValue({ label, children }) {
+  return (
+    <div className="inspect-kv">
+      <span>{label}</span>
+      <div>{children}</div>
+    </div>
+  );
+}
 
-function EventInspector({endpoint,event,timeline,deliveries,onClose,onReplay,onDelivery}){
-  const [pane,setPane]=useState('payload');
-  return <aside className="inspector"><header className="inspector-head"><div><div className="eyebrow">EVENT INSPECTOR</div><h2>{event.method} <span>{event.path||`/hooks/${endpoint.slug}`}</span></h2><p>{time(event.receivedAt)} · {event.bodySizeBytes} bytes · {event.sourceIp||'source unavailable'}</p></div><button className="icon-button" onClick={onClose} aria-label="Close event"><X size={17}/></button></header><div className="inspector-status"><LabelValue label="Receiver response"><Badge tone={event.responseStatus>=200&&event.responseStatus<300?'good':'bad'}>{event.responseStatus}</Badge></LabelValue><LabelValue label="Signature"><Badge tone={tone(event.signatureStatus)}>{event.signatureStatus}</Badge></LabelValue><LabelValue label="Payload checks"><Badge tone={tone(event.validationStatus)}>{event.validationStatus}</Badge></LabelValue></div><div className="inspector-actions"><Button kind="primary" onClick={onReplay}><RotateCcw size={14}/>Replay event</Button><CopyText value={event.rawBody||''}>Copy raw body</CopyText></div><div className="inspector-tabs">{['payload','headers','query','timeline'].map((x)=><button key={x} className={pane===x?'selected':''} onClick={()=>setPane(x)}>{x}</button>)}</div><div className="inspector-content">{pane==='payload'&&<><div className="body-kind">{event.parsedBody?'PARSED JSON':'RAW REQUEST BODY'}</div><JsonBlock value={event.parsedBody??event.rawBody}/>{event.validationErrors?.length>0&&<div className="validation-errors"><strong><CircleAlert size={14}/>Validation errors</strong>{event.validationErrors.map((x,i)=><div key={i}><code>{x.field}</code> {x.message}</div>)}</div>}<div className="request-meta"><LabelValue label="Content type">{event.contentType||'—'}</LabelValue><LabelValue label="Request path">{event.path||`/hooks/${endpoint.slug}`}</LabelValue><LabelValue label="Inspected">{event.firstInspectedAt?time(event.firstInspectedAt):'Not inspected before'}</LabelValue></div></>}{pane==='headers'&&<JsonBlock value={event.headers}/ >}{pane==='query'&&<JsonBlock value={event.query}/ >}{pane==='timeline'&&<div className="timeline-list">{timeline.map((x)=><div className="timeline-item" key={x.id}><i className={`timeline-dot ${x.type.includes('failed')?'bad':'good'}`}/><div><b>{x.message}</b><small>{x.type} · {time(x.occurredAt)}</small>{x.metadata&&<details><summary>Metadata</summary><JsonBlock value={x.metadata}/></details>}</div></div>)}{timeline.length===0&&<div className="inline-empty">No timeline entries.</div>}</div>}<div className="inspector-deliveries"><h3>Deliveries <span>{deliveries.length}</span></h3>{deliveries.length?deliveries.map((d)=><button key={d.id} className="inspector-delivery" onClick={()=>onDelivery(d.id)}><Badge tone={tone(d.status)}>{d.status}</Badge><span>{d.targetUrl}</span><ArrowRight size={13}/></button>):<p>No replay deliveries for this event.</p>}</div></div></aside>;
+export function EndpointPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [query, setQuery] = useSearchParams();
+
+  const [endpoint, setEndpoint] = useState(null);
+  const [events, setEvents] = useState([]);
+  const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
+  const [deliveries, setDeliveries] = useState([]);
+  const [deliveryMeta, setDeliveryMeta] = useState({ page: 1, totalPages: 1, total: 0 });
+  const [deliveryStatus, setDeliveryStatus] = useState('');
+
+  const [tab, setTab] = useState(query.get('tab') || 'events');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState({
+    search: '',
+    method: '',
+    signatureStatus: '',
+    validationStatus: '',
+    from: '',
+    to: '',
+  });
+  const [selected, setSelected] = useState(null);
+  const [timeline, setTimeline] = useState([]);
+  const [eventDeliveries, setEventDeliveries] = useState([]);
+  const [inspectLoading, setInspectLoading] = useState(false);
+  const [compareIds, setCompareIds] = useState([]);
+  const [compare, setCompare] = useState(null);
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [rotateOpen, setRotateOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [secret, setSecret] = useState('');
+
+  const [replayTarget, setReplayTarget] = useState(null);
+  const [replayUrl, setReplayUrl] = useState('');
+  const [batchOpen, setBatchOpen] = useState(false);
+  const [batchUrl, setBatchUrl] = useState('');
+  const [deliveryDetail, setDeliveryDetail] = useState(null);
+  const [socketState, setSocketState] = useState('connecting');
+
+  const params = useMemo(
+    () => ({
+      page: meta.page,
+      limit: 20,
+      search: filter.search.trim() || undefined,
+      method: filter.method || undefined,
+      signatureStatus: filter.signatureStatus || undefined,
+      validationStatus: filter.validationStatus || undefined,
+      from: dateValue(filter.from),
+      to: dateValue(filter.to, true),
+    }),
+    [meta.page, filter]
+  );
+
+  const loadEndpoint = useCallback(async () => {
+    try {
+      const r = await api.endpoint(id);
+      setEndpoint(r.data.endpoint);
+    } catch (e) {
+      toast.error(e.message);
+      navigate('/dashboard', { replace: true });
+    } finally {
+      setLoading(false);
+    }
+  }, [id, navigate, toast]);
+
+  const loadEvents = useCallback(
+    async (page = meta.page) => {
+      setBusy(true);
+      try {
+        const r = await api.events(id, { ...params, page });
+        setEvents(r.data || []);
+        setMeta(r.meta || { page, totalPages: 1, total: 0 });
+      } catch (e) {
+        toast.error(e.message);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [id, params, meta.page, toast]
+  );
+
+  const loadDeliveries = useCallback(
+    async (page = deliveryMeta.page, status = deliveryStatus) => {
+      setBusy(true);
+      try {
+        const r = await api.deliveries(id, { page, limit: 20, status: status || undefined });
+        setDeliveries(r.data || []);
+        setDeliveryMeta(r.meta || { page, totalPages: 1, total: 0 });
+      } catch (e) {
+        toast.error(e.message);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [id, deliveryMeta.page, deliveryStatus, toast]
+  );
+
+  useEffect(() => {
+    loadEndpoint();
+  }, [loadEndpoint]);
+
+  useEffect(() => {
+    if (tab === 'events') loadEvents(1);
+    else if (tab === 'deliveries') loadDeliveries(1);
+    setQuery(tab === 'events' ? {} : { tab }, { replace: true });
+  }, [
+    id,
+    tab,
+    filter.search,
+    filter.method,
+    filter.signatureStatus,
+    filter.validationStatus,
+    filter.from,
+    filter.to,
+    deliveryStatus,
+  ]);
+
+  useEffect(() => {
+    if (!endpoint || !getToken()) return undefined;
+    const configured = import.meta.env.VITE_WS_URL;
+    const normalized = configured?.replace(/\/$/, '');
+    const socketUrl = normalized
+      ? normalized.endsWith('/ws')
+        ? normalized
+        : `${normalized}/ws`
+      : `${window.location.origin}/ws`;
+
+    const socket = io(socketUrl, {
+      path: '/socket.io',
+      auth: { token: getToken() },
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+    });
+
+    const join = () => {
+      setSocketState('live');
+      socket.emit('endpoint:join', { endpointId: id }, (ack) => {
+        if (!ack?.ok) setSocketState('offline');
+      });
+    };
+
+    socket.on('connect', join);
+    socket.on('disconnect', () => setSocketState('offline'));
+    socket.on('connect_error', () => setSocketState('offline'));
+    socket.on('webhook:received', (event) => {
+      setEvents((old) => [event, ...old.filter((x) => x.id !== event.id)].slice(0, 20));
+      setMeta((old) => ({ ...old, total: old.total + 1 }));
+      setEndpoint((old) =>
+        old
+          ? {
+              ...old,
+              eventCount: (old.eventCount || 0) + 1,
+              lastEventAt: event.receivedAt,
+            }
+          : old
+      );
+    });
+    socket.on('delivery:updated', (delivery) => {
+      setDeliveries((old) =>
+        old.map((x) => (x.id === delivery.deliveryId ? { ...x, ...delivery, id: delivery.deliveryId } : x))
+      );
+    });
+
+    if (socket.connected) join();
+
+    return () => {
+      socket.emit('endpoint:leave', { endpointId: id });
+      socket.disconnect();
+    };
+  }, [id, endpoint?.id]);
+
+  async function openEvent(eventId) {
+    setSelected(null);
+    setInspectLoading(true);
+    try {
+      const [e, t, d] = await Promise.all([
+        api.event(eventId),
+        api.timeline(eventId),
+        api.eventDeliveries(eventId),
+      ]);
+      setSelected(e.data.event);
+      setTimeline(t.data || []);
+      setEventDeliveries(d.data || []);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setInspectLoading(false);
+    }
+  }
+
+  async function batchReplay() {
+    const target = batchUrl.trim() || undefined;
+    if (!target && !endpoint.destinationUrl) {
+      toast.error('Add a destination URL before queueing failed events.');
+      return;
+    }
+    try {
+      const r = await api.replayFailed(id, 25, target);
+      toast.success(`${r.data.queuedCount} failed events queued for replay.`);
+      setBatchOpen(false);
+      loadDeliveries(1);
+    } catch (e) {
+      toast.error(e.message);
+    }
+  }
+
+  async function replay() {
+    if (!selected) return;
+    if (!replayUrl.trim() && !endpoint.destinationUrl) {
+      toast.error('Add a destination URL or configure one in endpoint settings.');
+      return;
+    }
+    try {
+      await api.replay(selected.id, replayUrl.trim() || undefined);
+      toast.success('Replay queued.');
+      setReplayTarget(null);
+      const [t, d] = await Promise.all([api.timeline(selected.id), api.eventDeliveries(selected.id)]);
+      setTimeline(t.data || []);
+      setEventDeliveries(d.data || []);
+      if (tab === 'deliveries') loadDeliveries(1);
+    } catch (e) {
+      toast.error(e.message);
+    }
+  }
+
+  async function saveEndpoint(payload) {
+    setBusy(true);
+    try {
+      const r = await api.updateEndpoint(id, payload);
+      setEndpoint(r.data.endpoint);
+      setEditOpen(false);
+      toast.success('Endpoint updated.');
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmRotate() {
+    setBusy(true);
+    try {
+      const r = await api.rotateSecret(id);
+      setEndpoint(r.data.endpoint);
+      setSecret(r.data.secretOnce);
+      setRotateOpen(false);
+      toast.success('Signing secret rotated.');
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    setBusy(true);
+    try {
+      await api.deleteEndpoint(id);
+      toast.success('Endpoint deleted.');
+      navigate('/dashboard');
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function doCompare() {
+    try {
+      const r = await api.compare(id, compareIds[0], compareIds[1]);
+      setCompare(r.data);
+    } catch (e) {
+      toast.error(e.message);
+    }
+  }
+
+  if (loading) {
+    return (
+      <Shell title="Endpoint">
+        <div className="page-wrap">
+          <SkeletonList rows={4} />
+        </div>
+      </Shell>
+    );
+  }
+  if (!endpoint) return null;
+
+  const receiver = endpoint.webhookUrl;
+  const eventCountBadge = meta.total > 0 ? meta.total : endpoint.eventCount || 0;
+
+  return (
+    <Shell
+      title={endpoint.name}
+      actions={
+        <>
+          <span
+            className={`socket-label ${socketState}`}
+            title="Realtime Socket.IO event stream status"
+          >
+            <span className={`health-dot ${socketState}`} aria-hidden="true" />
+            {socketState === 'live'
+              ? 'Stream live'
+              : socketState === 'connecting'
+                ? 'Stream connecting'
+                : 'Stream offline'}
+          </span>
+          <Button
+            onClick={() =>
+              tab === 'events' ? loadEvents() : tab === 'deliveries' ? loadDeliveries() : loadEndpoint()
+            }
+          >
+            <RefreshCw size={14} />
+            Refresh
+          </Button>
+        </>
+      }
+    >
+      <div className="page-wrap endpoint-page">
+        <div className="back-line">
+          <Link to="/dashboard">
+            <ArrowLeft size={14} />
+            All endpoints
+          </Link>
+          <span>/</span>
+          <span>{endpoint.name}</span>
+        </div>
+
+        <div className="endpoint-head">
+          <div className="endpoint-head-main">
+            <div className="endpoint-name-line">
+              <span className={`ep-status ${endpoint.isEnabled ? 'on' : 'off'}`} />
+              <h1>{endpoint.name}</h1>
+              <Badge tone={endpoint.isEnabled ? 'good' : 'neutral'}>
+                {endpoint.isEnabled ? 'Enabled' : 'Paused'}
+              </Badge>
+            </div>
+            <p>{endpoint.description || 'No description provided.'}</p>
+            <div className="receiver-inline">
+              <span>RECEIVER URL</span>
+              <code title={receiver}>{receiver}</code>
+              <CopyText value={receiver}>Copy URL</CopyText>
+            </div>
+          </div>
+
+          <Button
+            onClick={async () => {
+              try {
+                const r = await api.toggleEndpoint(id, !endpoint.isEnabled);
+                setEndpoint(r.data.endpoint);
+                toast.success(endpoint.isEnabled ? 'Endpoint paused.' : 'Endpoint enabled.');
+              } catch (e) {
+                toast.error(e.message);
+              }
+            }}
+          >
+            {endpoint.isEnabled ? (
+              <>
+                <Pause size={14} />
+                Pause receiver
+              </>
+            ) : (
+              <>
+                <Play size={14} />
+                Enable receiver
+              </>
+            )}
+          </Button>
+        </div>
+
+        {secret && (
+          <div className="secret-banner" role="status">
+            <div className="secret-icon">
+              <ShieldCheck size={18} />
+            </div>
+            <div className="secret-copy">
+              <strong>New signing secret</strong>
+              <p>This value will not be shown again after you leave this page.</p>
+              <code>{secret}</code>
+            </div>
+            <CopyText value={secret}>Copy secret</CopyText>
+            <button className="dismiss" onClick={() => setSecret('')} aria-label="Dismiss">
+              ×
+            </button>
+          </div>
+        )}
+
+        <div className="endpoint-summary">
+          <div>
+            <span>Captured events</span>
+            <b>{(endpoint.eventCount || 0).toLocaleString()}</b>
+          </div>
+          <div>
+            <span>Last request</span>
+            <b>{relative(endpoint.lastEventAt)}</b>
+          </div>
+          <div>
+            <span>Signature check</span>
+            <b>{endpoint.signatureConfig?.enabled ? 'HMAC-SHA256' : 'Not configured'}</b>
+          </div>
+          <div>
+            <span>Retention</span>
+            <b>{endpoint.retentionDays} days</b>
+          </div>
+        </div>
+
+        <Tabs
+          activeId={tab}
+          onChange={setTab}
+          label="Endpoint sections"
+          items={[
+            { id: 'events', label: 'Event stream', count: eventCountBadge },
+            { id: 'deliveries', label: 'Deliveries', count: deliveryMeta.total > 0 ? deliveryMeta.total : null },
+            { id: 'settings', label: 'Configuration' },
+          ]}
+        />
+
+        {tab === 'events' && (
+          <section className="stream-section">
+            <div className="filter-panel">
+              <div className="filter-row">
+                <SearchInput
+                  value={filter.search}
+                  onChange={(search) => setFilter((f) => ({ ...f, search }))}
+                  placeholder="Search paths or raw body…"
+                  label="Search events"
+                />
+                <Select
+                  className="filter-select"
+                  ariaLabel="HTTP method"
+                  value={filter.method}
+                  onChange={(method) => setFilter((f) => ({ ...f, method }))}
+                  options={METHODS.map((m) => ({ value: m, label: m || 'All methods' }))}
+                />
+                <Select
+                  className="filter-select"
+                  ariaLabel="Signature result"
+                  value={filter.signatureStatus}
+                  onChange={(signatureStatus) => setFilter((f) => ({ ...f, signatureStatus }))}
+                  options={['', 'valid', 'invalid', 'missing', 'not_configured'].map((m) => ({
+                    value: m,
+                    label: m ? `Signature · ${m}` : 'All signatures',
+                  }))}
+                />
+                <Select
+                  className="filter-select"
+                  ariaLabel="Validation result"
+                  value={filter.validationStatus}
+                  onChange={(validationStatus) => setFilter((f) => ({ ...f, validationStatus }))}
+                  options={['', 'valid', 'invalid', 'skipped_non_json', 'not_configured'].map((m) => ({
+                    value: m,
+                    label: m ? `Payload · ${m}` : 'All payload checks',
+                  }))}
+                />
+              </div>
+
+              <div className="filter-row filter-secondary">
+                <div className="date-filter">
+                  <CalendarDays size={15} />
+                  <label>
+                    From{' '}
+                    <input
+                      type="date"
+                      value={filter.from}
+                      onChange={(e) => setFilter((f) => ({ ...f, from: e.target.value }))}
+                    />
+                  </label>
+                  <label>
+                    To{' '}
+                    <input
+                      type="date"
+                      value={filter.to}
+                      onChange={(e) => setFilter((f) => ({ ...f, to: e.target.value }))}
+                    />
+                  </label>
+                </div>
+
+                <div className="compare-actions">
+                  {compareIds.length > 0 && <span>{compareIds.length}/2 selected</span>}
+                  <Button size="small" disabled={compareIds.length !== 2} onClick={doCompare}>
+                    <GitCompare size={14} />
+                    Compare events
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {compare && (
+              <div className="compare-result">
+                <div className="compare-head">
+                  <GitCompare size={15} />
+                  <b>Payload comparison</b>
+                  <IconButton label="Close comparison" onClick={() => setCompare(null)}>
+                    <X size={15} />
+                  </IconButton>
+                </div>
+                <JsonBlock value={compare} />
+              </div>
+            )}
+
+            {inspectLoading && (
+              <div className="loading-panel">
+                <Spinner label="Opening event inspector…" />
+              </div>
+            )}
+
+            {events.length === 0 && !busy ? (
+              <Empty
+                icon={Webhook}
+                title="No matching requests"
+                text={
+                  meta.total
+                    ? 'Adjust your filters to view more captured events.'
+                    : 'Send a webhook request to this endpoint and it will appear here in real time.'
+                }
+              />
+            ) : (
+              <div className={`event-layout ${selected ? '' : 'single'}`}>
+                <div className="event-list">
+                  {events.map((event) => (
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      className={`event-row ${selected?.id === event.id ? 'current' : ''}`}
+                      key={event.id}
+                      onClick={() => openEvent(event.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openEvent(event.id);
+                        }
+                      }}
+                    >
+                      <MethodBadge method={event.method} />
+                      <span className="event-path">
+                        <b>{event.path || `/hooks/${endpoint.slug}`}</b>
+                        <small>
+                          {event.contentType || 'Unknown content type'} · {event.bodySizeBytes} B
+                        </small>
+                      </span>
+                      <span className="event-checks">
+                        <Badge tone={statusTone(event.signatureStatus)}>
+                          {event.signatureStatus === 'not_configured'
+                            ? 'No sig'
+                            : event.signatureStatus}
+                        </Badge>
+                        <Badge tone={statusTone(event.validationStatus)}>
+                          {event.validationStatus === 'not_configured'
+                            ? 'No rules'
+                            : event.validationStatus}
+                        </Badge>
+                      </span>
+                      <span className="event-date">{time(event.receivedAt)}</span>
+                      <label
+                        className="compare-check"
+                        title="Select for comparison"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          aria-label={`Select event ${shortId(event.id)} for comparison`}
+                          checked={compareIds.includes(event.id)}
+                          onChange={() =>
+                            setCompareIds((old) =>
+                              old.includes(event.id)
+                                ? old.filter((x) => x !== event.id)
+                                : old.length === 2
+                                  ? [old[1], event.id]
+                                  : [...old, event.id]
+                            )
+                          }
+                        />
+                      </label>
+                      <ArrowRight size={14} />
+                    </div>
+                  ))}
+                </div>
+
+                {selected && (
+                  <EventInspector
+                    endpoint={endpoint}
+                    event={selected}
+                    timeline={timeline}
+                    deliveries={eventDeliveries}
+                    onClose={() => setSelected(null)}
+                    onReplay={() => {
+                      setReplayTarget(selected);
+                      setReplayUrl(endpoint.destinationUrl || '');
+                    }}
+                    onDelivery={async (deliveryId) => {
+                      try {
+                        const r = await api.delivery(deliveryId);
+                        setDeliveryDetail(r.data.delivery);
+                      } catch (e) {
+                        toast.error(e.message);
+                      }
+                    }}
+                  />
+                )}
+              </div>
+            )}
+
+            <Pagination page={meta.page} pages={meta.totalPages} onPage={loadEvents} />
+          </section>
+        )}
+
+        {tab === 'deliveries' && (
+          <section className="stream-section">
+            <div className="delivery-top">
+              <div>
+                <h2>Delivery attempts</h2>
+                <p>Every replay, its queue status, and the HTTP response from your destination.</p>
+              </div>
+              <div className="delivery-top-actions">
+                <Select
+                  className="delivery-select"
+                  ariaLabel="Filter deliveries by status"
+                  value={deliveryStatus}
+                  onChange={setDeliveryStatus}
+                  options={[
+                    { value: '', label: 'All statuses' },
+                    { value: 'queued', label: 'Queued' },
+                    { value: 'in_progress', label: 'In progress' },
+                    { value: 'succeeded', label: 'Succeeded' },
+                    { value: 'failed', label: 'Failed' },
+                  ]}
+                />
+                <Button
+                  kind="primary"
+                  onClick={() => {
+                    setBatchUrl(endpoint.destinationUrl || '');
+                    setBatchOpen(true);
+                  }}
+                >
+                  <RotateCcw size={14} />
+                  Replay failed · up to 25
+                </Button>
+              </div>
+            </div>
+
+            <div className="delivery-table-wrap">
+              <div className="table-scroll">
+                <table className="data-table delivery-table">
+                  <colgroup>
+                    <col style={{ width: '12%' }} />
+                    <col style={{ width: '14%' }} />
+                    <col style={{ width: '32%' }} />
+                    <col style={{ width: '9%' }} />
+                    <col style={{ width: '10%' }} />
+                    <col style={{ width: '15%' }} />
+                    <col style={{ width: '8%' }} />
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th>STATUS</th>
+                      <th>EVENT</th>
+                      <th>TARGET</th>
+                      <th>HTTP</th>
+                      <th>ATTEMPTS</th>
+                      <th>QUEUED</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {deliveries.map((d) => (
+                      <tr key={d.id}>
+                        <td>
+                          <Badge tone={statusTone(d.status)}>{d.status}</Badge>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="table-link"
+                            onClick={() => {
+                              setTab('events');
+                              openEvent(d.eventId);
+                            }}
+                          >
+                            evt_{shortId(d.eventId)}
+                          </button>
+                        </td>
+                        <td className="url-cell" title={d.targetUrl}>
+                          {d.targetUrl}
+                        </td>
+                        <td className="mono">{d.lastStatusCode || '—'}</td>
+                        <td className="mono">
+                          {d.attemptCount}/{d.maxAttempts}
+                        </td>
+                        <td>{time(d.createdAt)}</td>
+                        <td className="align-right">
+                          <Button
+                            size="small"
+                            onClick={async () => {
+                              try {
+                                const r = await api.delivery(d.id);
+                                setDeliveryDetail(r.data.delivery);
+                              } catch (e) {
+                                toast.error(e.message);
+                              }
+                            }}
+                          >
+                            Details
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {deliveries.length === 0 && !busy && (
+                <div className="table-empty">
+                  No delivery attempts yet. Open a captured event and replay it to start a delivery.
+                </div>
+              )}
+            </div>
+
+            <Pagination
+              page={deliveryMeta.page}
+              pages={deliveryMeta.totalPages}
+              onPage={loadDeliveries}
+            />
+          </section>
+        )}
+
+        {tab === 'settings' && (
+          <section className="config-layout">
+            <div className="config-card">
+              <div className="section-title">
+                <div>
+                  <div className="eyebrow">RECEIVER CONFIGURATION</div>
+                  <h2>How this endpoint behaves</h2>
+                </div>
+                <Button kind="primary" onClick={() => setEditOpen(true)}>
+                  <Settings2 size={14} />
+                  Edit settings
+                </Button>
+              </div>
+
+              <div className="config-grid">
+                <div>
+                  <span>Slug</span>
+                  <code>{endpoint.slug}</code>
+                </div>
+                <div>
+                  <span>Default replay destination</span>
+                  <code>{endpoint.destinationUrl || 'Not configured'}</code>
+                </div>
+                <div>
+                  <span>Signature verification</span>
+                  <b>
+                    {endpoint.signatureConfig?.enabled
+                      ? `Enabled · ${endpoint.signatureConfig.headerName}`
+                      : 'Disabled'}
+                  </b>
+                </div>
+                <div>
+                  <span>Signing secret hint</span>
+                  <code className="mono">{endpoint.signatureConfig?.secretHint || '—'}</code>
+                </div>
+                <div>
+                  <span>Retention</span>
+                  <b>{endpoint.retentionDays} days</b>
+                </div>
+                <div>
+                  <span>Validation rules</span>
+                  <b>{endpoint.validationRules?.length || 0} configured</b>
+                </div>
+              </div>
+
+              {endpoint.validationRules?.length > 0 && (
+                <div className="rule-summary">
+                  <div className="rule-summary-title">Active payload rules</div>
+                  {endpoint.validationRules.map((r, i) => (
+                    <div className="rule-summary-item" key={i}>
+                      <code>{r.field}</code>
+                      <Badge>{r.type}</Badge>
+                      <span>{r.required ? 'required' : 'optional'}</span>
+                      {r.enum && <small>allowed: {r.enum.join(', ')}</small>}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="config-card split-actions">
+              <div>
+                <div className="eyebrow">SIGNING KEY</div>
+                <h3>Rotate signing secret</h3>
+                <p>
+                  Requests signed with the old secret will fail HMAC verification immediately. The
+                  new secret is displayed once.
+                </p>
+              </div>
+              <Button onClick={() => setRotateOpen(true)}>
+                <KeyRound size={14} />
+                Rotate secret
+              </Button>
+            </div>
+
+            <div className="config-card split-actions destructive-card">
+              <div>
+                <div className="eyebrow">DANGER ZONE</div>
+                <h3>Delete this endpoint</h3>
+                <p>
+                  The receiver URL stops accepting requests immediately. Existing events and
+                  delivery records are cleaned up asynchronously.
+                </p>
+              </div>
+              <Button kind="danger" onClick={() => setDeleteOpen(true)}>
+                <Trash2 size={14} />
+                Delete endpoint
+              </Button>
+            </div>
+          </section>
+        )}
+      </div>
+
+      <EndpointForm
+        open={editOpen}
+        initial={endpoint}
+        busy={busy}
+        onClose={() => setEditOpen(false)}
+        onSave={saveEndpoint}
+      />
+
+      <ConfirmModal
+        open={rotateOpen}
+        title="Rotate signing secret?"
+        description="Your current signing secret will stop validating incoming requests immediately. Update your provider with the new secret right after rotating."
+        confirmLabel="Rotate secret"
+        confirmKind="primary"
+        busy={busy}
+        onConfirm={confirmRotate}
+        onClose={() => setRotateOpen(false)}
+      >
+        <p className="form-note">The newly generated secret will only be shown once.</p>
+      </ConfirmModal>
+
+      <Modal
+        open={Boolean(replayTarget)}
+        onClose={() => setReplayTarget(null)}
+        title="Replay this event"
+        description="HookLab sends the saved raw request body to your destination after checking it for unsafe network targets."
+        footer={
+          <>
+            <Button onClick={() => setReplayTarget(null)}>Cancel</Button>
+            <Button kind="primary" onClick={replay}>
+              <RotateCcw size={14} />
+              Queue replay
+            </Button>
+          </>
+        }
+      >
+        <div className="form-stack">
+          <Field label="Destination URL">
+            <input
+              type="url"
+              value={replayUrl}
+              onChange={(e) => setReplayUrl(e.target.value)}
+              placeholder="https://your-app.dev/webhooks"
+            />
+          </Field>
+          <p className="form-note">
+            Leave blank to use the endpoint’s default replay destination. Each queued replay is
+            retried up to three times.
+          </p>
+        </div>
+      </Modal>
+
+      <Modal
+        open={batchOpen}
+        onClose={() => setBatchOpen(false)}
+        title="Replay failed events"
+        description="Queue up to 25 distinct failed events for delivery. Each replay gets its own retry history."
+        footer={
+          <>
+            <Button onClick={() => setBatchOpen(false)}>Cancel</Button>
+            <Button kind="primary" onClick={batchReplay}>
+              <RotateCcw size={14} />
+              Queue failed events
+            </Button>
+          </>
+        }
+      >
+        <div className="form-stack">
+          <Field label="Destination URL">
+            <input
+              type="url"
+              value={batchUrl}
+              onChange={(e) => setBatchUrl(e.target.value)}
+              placeholder="https://your-app.dev/webhooks"
+            />
+          </Field>
+          <p className="form-note">
+            Leave blank to use the endpoint default destination. The API validates the URL before
+            queueing.
+          </p>
+        </div>
+      </Modal>
+
+      <ConfirmModal
+        open={deleteOpen}
+        title={`Delete “${endpoint.name}”?`}
+        description="The webhook URL will stop accepting requests immediately. Existing event and delivery history is removed in the background."
+        confirmLabel="Delete endpoint"
+        cancelLabel="Keep endpoint"
+        confirmKind="danger"
+        busy={busy}
+        onConfirm={remove}
+        onClose={() => setDeleteOpen(false)}
+      >
+        <p className="form-note">This action cannot be undone.</p>
+      </ConfirmModal>
+
+      <Modal
+        open={Boolean(deliveryDetail)}
+        onClose={() => setDeliveryDetail(null)}
+        title="Delivery details"
+        description={deliveryDetail?.targetUrl}
+        width="wide"
+        footer={<Button onClick={() => setDeliveryDetail(null)}>Close</Button>}
+      >
+        {deliveryDetail && (
+          <div className="delivery-detail">
+            <div className="detail-stat-row">
+              <div>
+                <span>Status</span>
+                <Badge tone={statusTone(deliveryDetail.status)}>{deliveryDetail.status}</Badge>
+              </div>
+              <div>
+                <span>Attempt count</span>
+                <b>
+                  {deliveryDetail.attemptCount} / {deliveryDetail.maxAttempts}
+                </b>
+              </div>
+              <div>
+                <span>Idempotency key</span>
+                <code>{deliveryDetail.idempotencyKey}</code>
+              </div>
+            </div>
+
+            <h3>Attempt history</h3>
+            {deliveryDetail.attempts?.length ? (
+              deliveryDetail.attempts.map((attempt) => (
+                <article className="attempt-card" key={attempt.attemptNumber}>
+                  <header>
+                    <b>Attempt {attempt.attemptNumber}</b>
+                    <span>{time(attempt.attemptedAt)}</span>
+                    <Badge
+                      tone={
+                        attempt.responseStatus >= 200 && attempt.responseStatus < 300
+                          ? 'good'
+                          : attempt.errorMessage
+                            ? 'bad'
+                            : 'warn'
+                      }
+                    >
+                      {attempt.responseStatus || attempt.errorMessage || 'No response'}
+                    </Badge>
+                  </header>
+                  {attempt.durationMs != null && <p>Duration: {attempt.durationMs} ms</p>}
+                  {attempt.errorMessage && <pre className="error-pre">{attempt.errorMessage}</pre>}
+                  {attempt.responseBodySnippet && (
+                    <details>
+                      <summary>Response body</summary>
+                      <pre>{attempt.responseBodySnippet}</pre>
+                    </details>
+                  )}
+                </article>
+              ))
+            ) : (
+              <div className="inline-empty">
+                No attempts have been recorded yet. This delivery may still be queued.
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+    </Shell>
+  );
+}
+
+function EventInspector({ endpoint, event, timeline, deliveries, onClose, onReplay, onDelivery }) {
+  const [pane, setPane] = useState('payload');
+
+  return (
+    <aside className="inspector" aria-label="Event inspector">
+      <header className="inspector-head">
+        <div>
+          <div className="eyebrow">EVENT INSPECTOR</div>
+          <h2>
+            <MethodBadge method={event.method} />
+            <span>{event.path || `/hooks/${endpoint.slug}`}</span>
+          </h2>
+          <p>
+            {time(event.receivedAt)} · {event.bodySizeBytes} bytes ·{' '}
+            {event.sourceIp || 'source unavailable'}
+          </p>
+        </div>
+        <IconButton label="Close event inspector" onClick={onClose}>
+          <X size={17} />
+        </IconButton>
+      </header>
+
+      <div className="inspector-status">
+        <LabelValue label="Response">
+          <Badge tone={event.responseStatus >= 200 && event.responseStatus < 300 ? 'good' : 'bad'}>
+            {event.responseStatus}
+          </Badge>
+        </LabelValue>
+        <LabelValue label="Signature">
+          <Badge tone={statusTone(event.signatureStatus)}>{event.signatureStatus}</Badge>
+        </LabelValue>
+        <LabelValue label="Payload">
+          <Badge tone={statusTone(event.validationStatus)}>{event.validationStatus}</Badge>
+        </LabelValue>
+      </div>
+
+      <div className="inspector-actions">
+        <Button kind="primary" size="small" onClick={onReplay}>
+          <RotateCcw size={13} />
+          Replay event
+        </Button>
+        <CopyText value={event.rawBody || ''}>Copy raw body</CopyText>
+      </div>
+
+      <div className="inspector-tabs" role="tablist">
+        {['payload', 'headers', 'query', 'timeline'].map((x) => (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={pane === x}
+            key={x}
+            className={pane === x ? 'selected' : ''}
+            onClick={() => setPane(x)}
+          >
+            {x}
+          </button>
+        ))}
+      </div>
+
+      <div className="inspector-content">
+        {pane === 'payload' && (
+          <>
+            <div className="body-kind">
+              {event.parsedBody ? 'PARSED JSON PAYLOAD' : 'RAW REQUEST BODY'}
+            </div>
+            <JsonBlock value={event.parsedBody ?? event.rawBody} />
+
+            {event.validationErrors?.length > 0 && (
+              <div className="validation-errors">
+                <strong>
+                  <CircleAlert size={14} />
+                  Validation errors
+                </strong>
+                {event.validationErrors.map((x, i) => (
+                  <div key={i}>
+                    <code>{x.field}</code> — {x.message}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="request-meta">
+              <LabelValue label="Content type">{event.contentType || '—'}</LabelValue>
+              <LabelValue label="Request path">
+                {event.path || `/hooks/${endpoint.slug}`}
+              </LabelValue>
+              <LabelValue label="First inspected">
+                {event.firstInspectedAt ? time(event.firstInspectedAt) : 'First time viewing'}
+              </LabelValue>
+            </div>
+          </>
+        )}
+
+        {pane === 'headers' && <JsonBlock value={event.headers} />}
+        {pane === 'query' && <JsonBlock value={event.query} />}
+
+        {pane === 'timeline' && (
+          <div className="timeline-list">
+            {timeline.map((x) => (
+              <div className="timeline-item" key={x.id}>
+                <i className={`timeline-dot ${x.type.includes('failed') ? 'bad' : 'good'}`} />
+                <div>
+                  <b>{x.message}</b>
+                  <small>
+                    {x.type} · {time(x.occurredAt)}
+                  </small>
+                  {x.metadata && (
+                    <details>
+                      <summary>Metadata</summary>
+                      <JsonBlock value={x.metadata} />
+                    </details>
+                  )}
+                </div>
+              </div>
+            ))}
+            {timeline.length === 0 && <div className="inline-empty">No timeline entries.</div>}
+          </div>
+        )}
+
+        <div className="inspector-deliveries">
+          <h3>
+            Deliveries <span>{deliveries.length}</span>
+          </h3>
+          {deliveries.length ? (
+            deliveries.map((d) => (
+              <button
+                type="button"
+                key={d.id}
+                className="inspector-delivery"
+                onClick={() => onDelivery(d.id)}
+              >
+                <Badge tone={statusTone(d.status)}>{d.status}</Badge>
+                <span>{d.targetUrl}</span>
+                <ArrowRight size={13} />
+              </button>
+            ))
+          ) : (
+            <p>No replay deliveries recorded for this event yet.</p>
+          )}
+        </div>
+      </div>
+    </aside>
+  );
 }
