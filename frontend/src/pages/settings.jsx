@@ -23,7 +23,7 @@ export function Settings() {
 
         <div className="settings-grid">
           <Panel>
-            <PanelHeader title="Profile" right={<UserRound size={14} className="muted" aria-hidden="true" />} />
+            <PanelHeader className="keep-row" title="Profile" right={<UserRound size={15} className="muted" aria-hidden="true" />} />
             <div style={{ padding: '4px 16px 14px' }}>
               <div className="profile-list">
                 <div>
@@ -47,7 +47,7 @@ export function Settings() {
                 <div>
                   <span>Role</span>
                   <Badge tone={user?.role === 'admin' ? 'info' : 'neutral'}>
-                    {user?.role || 'user'}
+                    {user?.role ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : 'User'}
                   </Badge>
                 </div>
               </div>
@@ -64,9 +64,10 @@ export function Settings() {
 
           <Panel>
             <PanelHeader
+              className="keep-row"
               title="Session"
               statusDot="ready"
-              right={<ShieldCheck size={14} className="muted" aria-hidden="true" />}
+              right={<ShieldCheck size={15} className="muted" aria-hidden="true" />}
             />
             <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div className="session-summary-row">

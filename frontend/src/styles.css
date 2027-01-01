@@ -5459,3 +5459,72 @@ code, pre, .mono { font-family: var(--font-mono); }
     width: 100%;
   }
 }
+
+/* ==========================================================================
+   Global Mobile Responsive Fixes (iOS zoom, 320px pills, Account stacking)
+   ========================================================================== */
+
+.filter-pills button {
+  white-space: nowrap;
+}
+
+.lc-panel-head.keep-row {
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+}
+
+.lc-panel-head.keep-row .lc-panel-right {
+  width: auto !important;
+  flex-direction: row !important;
+  flex: none;
+}
+
+@media (max-width: 768px) {
+  /* Prevent iOS Safari auto-zoom on input focus */
+  .field input,
+  .field select,
+  .field textarea,
+  .search-box input,
+  .ep-date-input {
+    font-size: 16px;
+  }
+  .search-box {
+    height: 40px;
+  }
+  .field input,
+  .field select {
+    height: 42px;
+  }
+}
+
+@media (max-width: 540px) {
+  /* Stack Account profile rows cleanly so full email & ID are visible */
+  .profile-list > div {
+    grid-template-columns: 1fr;
+    gap: 6px;
+    padding: 12px 0;
+  }
+  .profile-list .copy-row {
+    width: 100%;
+  }
+  .signout-row .button {
+    width: 100%;
+  }
+  /* Keep modal footers comfortable on narrow screens */
+  .modal-foot {
+    flex-direction: column-reverse;
+  }
+  .modal-foot .button {
+    width: 100%;
+  }
+  /* Tight segmented pill padding so 3 items with counts fit on 1 line at 320px */
+  .filter-pills button {
+    padding: 0 7px;
+    font-size: 11.5px;
+  }
+  .pill-count {
+    margin-left: 3px;
+    font-size: 10.5px;
+  }
+}
