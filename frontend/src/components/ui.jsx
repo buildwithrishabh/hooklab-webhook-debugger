@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { forwardRef, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -32,9 +32,13 @@ export function Button({
   );
 }
 
-export function IconButton({ label, children, className = '', type = 'button', ...props }) {
+export const IconButton = forwardRef(function IconButton(
+  { label, children, className = '', type = 'button', ...props },
+  ref
+) {
   return (
     <button
+      ref={ref}
       type={type}
       className={`icon-button ${className}`.trim()}
       aria-label={label}
@@ -44,7 +48,7 @@ export function IconButton({ label, children, className = '', type = 'button', .
       {children}
     </button>
   );
-}
+});
 
 export function Badge({ children, tone = 'neutral', className = '' }) {
   return <span className={`badge ${tone} ${className}`.trim()}>{children}</span>;
@@ -95,18 +99,64 @@ export function Empty({ icon: Icon = Inbox, title, text, action }) {
 export function Modal({ open, title, description, children, footer, onClose, width = 'normal' }) {
   const titleId = useId();
   const descId = useId();
+  const dialogRef = useRef(null);
+  const previousFocusRef = useRef(null);
 
   useEffect(() => {
     if (!open) return undefined;
+    previousFocusRef.current = document.activeElement;
+    const dialog = dialogRef.current;
+
+    const getFocusable = () =>
+      dialog
+        ? Array.from(
+            dialog.querySelectorAll(
+              'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+            )
+          ).filter((el) => el.offsetParent !== null)
+        : [];
+
+    const focusTimer = window.setTimeout(() => {
+      if (dialog && !dialog.contains(document.activeElement)) {
+        const items = getFocusable();
+        (items[0] || dialog).focus();
+      }
+    }, 0);
+
     const onKey = (event) => {
-      if (event.key === 'Escape') onClose?.();
+      if (event.key === 'Escape') {
+        onClose?.();
+        return;
+      }
+      if (event.key === 'Tab' && dialog) {
+        const items = getFocusable();
+        if (!items.length) {
+          event.preventDefault();
+          return;
+        }
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     };
+
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKey);
     return () => {
+      window.clearTimeout(focusTimer);
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKey);
+      const prev = previousFocusRef.current;
+      if (prev && typeof prev.focus === 'function') {
+        prev.focus();
+      }
     };
   }, [open, onClose]);
 
@@ -117,6 +167,8 @@ export function Modal({ open, title, description, children, footer, onClose, wid
       onMouseDown={(event) => event.target === event.currentTarget && onClose?.()}
     >
       <section
+        ref={dialogRef}
+        tabIndex={-1}
         className={`modal ${width}`}
         role="dialog"
         aria-modal="true"
@@ -173,16 +225,63 @@ export function ConfirmModal({
   );
 }
 
-export function PageHeader({ eyebrow, title, description, aside, className = '' }) {
+export function PageHeader({ eyebrow, title, muted, description, aside, className = '' }) {
   return (
     <div className={`page-heading ${aside ? 'heading-row' : ''} ${className}`.trim()}>
       <div>
         {eyebrow && <div className="eyebrow">{eyebrow}</div>}
-        <h1>{title}</h1>
+        <h1>
+          {title}
+          {muted != null && muted !== false && (
+            <span className="heading-muted"> · {typeof muted === 'number' ? muted.toLocaleString() : muted}</span>
+          )}
+        </h1>
         {description && <p>{description}</p>}
       </div>
       {aside}
     </div>
+  );
+}
+
+export function Panel({ children, className = '' }) {
+  return <section className={`lc-panel ${className}`.trim()}>{children}</section>;
+}
+
+export function PanelHeader({ title, statusDot, right, className = '' }) {
+  return (
+    <header className={`lc-panel-head ${className}`.trim()}>
+      <span className="lc-panel-title">
+        {statusDot && <span className={`health-dot ${statusDot}`} aria-hidden="true" />}
+        <span>{title}</span>
+      </span>
+      {right && <div className="lc-panel-right">{right}</div>}
+    </header>
+  );
+}
+
+export function PanelFooter({ left, right, className = '' }) {
+  return (
+    <footer className={`lc-panel-foot ${className}`.trim()}>
+      <span>{left}</span>
+      {right && <span>{right}</span>}
+    </footer>
+  );
+}
+
+export function StatStrip({ items, cols = 3 }) {
+  return (
+    <Panel className={`stat-strip cols-${cols}`}>
+      {items.map((item) => (
+        <div className="stat-strip-cell" key={item.label}>
+          <span className="stat-strip-label">{item.label}</span>
+          <strong className="stat-strip-value">
+            {typeof item.value === 'number' ? item.value.toLocaleString() : item.value}
+            {item.suffix && <span className="stat-strip-suffix"> {item.suffix}</span>}
+          </strong>
+          {item.detail && <span className="stat-strip-detail">{item.detail}</span>}
+        </div>
+      ))}
+    </Panel>
   );
 }
 
@@ -200,19 +299,48 @@ export function StatCard({ label, value, detail, icon: Icon }) {
   );
 }
 
+export function useDocumentTitle(title) {
+  useEffect(() => {
+    document.title = title ? `${title} — HookLab` : 'HookLab — Webhook Debugger & Replay Workspace';
+  }, [title]);
+}
+
 export function Tabs({ items, activeId, onChange, label = 'Sections', className = '' }) {
+  const tabRefs = useRef([]);
+
+  function handleKeyDown(event, index) {
+    let nextIndex = -1;
+    if (event.key === 'ArrowRight') nextIndex = (index + 1) % items.length;
+    else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + items.length) % items.length;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = items.length - 1;
+    else return;
+
+    event.preventDefault();
+    const target = items[nextIndex];
+    if (target) {
+      onChange(target.id);
+      tabRefs.current[nextIndex]?.focus();
+    }
+  }
+
   return (
     <div className={`tabs ${className}`.trim()} role="tablist" aria-label={label}>
-      {items.map((item) => {
+      {items.map((item, idx) => {
         const selected = item.id === activeId;
         return (
           <button
+            ref={(el) => {
+              tabRefs.current[idx] = el;
+            }}
             type="button"
             role="tab"
             key={item.id}
+            tabIndex={selected ? 0 : -1}
             aria-selected={selected}
             className={selected ? 'selected' : ''}
             onClick={() => onChange(item.id)}
+            onKeyDown={(e) => handleKeyDown(e, idx)}
           >
             {item.label}
             {item.count != null && item.count !== false && (
@@ -236,6 +364,7 @@ export function Select({
   disabled = false,
 }) {
   const [open, setOpen] = useState(false);
+  const [openUp, setOpenUp] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const rootRef = useRef(null);
   const listboxId = useId();
@@ -274,6 +403,14 @@ export function Select({
 
   function openMenu() {
     if (disabled) return;
+    if (rootRef.current) {
+      const rect = rootRef.current.getBoundingClientRect();
+      const container = rootRef.current.closest('.modal-body');
+      const bottomLimit = container ? container.getBoundingClientRect().bottom : window.innerHeight;
+      const spaceBelow = bottomLimit - rect.bottom;
+      const spaceAbove = rect.top - (container ? container.getBoundingClientRect().top : 0);
+      setOpenUp(spaceBelow < 220 && spaceAbove > spaceBelow);
+    }
     setOpen(true);
     setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
   }
@@ -313,7 +450,7 @@ export function Select({
   return (
     <div
       ref={rootRef}
-      className={`ui-select ${size === 'compact' ? 'compact' : ''} ${open ? 'open' : ''} ${className}`.trim()}
+      className={`ui-select ${size === 'compact' ? 'compact' : ''} ${open ? 'open' : ''} ${openUp ? 'open-up' : ''} ${className}`.trim()}
     >
       <button
         type="button"
@@ -406,7 +543,7 @@ export function SearchInput({ value, onChange, placeholder = 'Search…', label 
   );
 }
 
-export function Copy({ value, children = 'Copy', className = '' }) {
+export function Copy({ value, children = 'Copy', label, className = '' }) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async (event) => {
@@ -421,12 +558,16 @@ export function Copy({ value, children = 'Copy', className = '' }) {
     }
   };
 
+  const accessibleLabel = copied
+    ? 'Copied to clipboard'
+    : label || (typeof children === 'string' && children.trim().toLowerCase() !== 'copy' ? `Copy ${children}` : 'Copy to clipboard');
+
   return (
     <button
       className={`copy-button ${copied ? 'copied' : ''} ${className}`.trim()}
       onClick={handleCopy}
       type="button"
-      aria-label={copied ? 'Copied to clipboard' : `Copy ${typeof children === 'string' ? children : 'value'}`}
+      aria-label={accessibleLabel}
     >
       {copied ? <Check size={12} aria-hidden="true" /> : <CopyIcon size={12} aria-hidden="true" />}
       <span>{copied ? 'Copied' : children}</span>

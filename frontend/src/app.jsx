@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -15,15 +15,16 @@ import {
 } from 'lucide-react';
 import { useAuth } from './state/auth.jsx';
 import { useToast } from './state/toast.jsx';
-import { Badge, Button, ErrorBlock, JsonBlock, MethodBadge, Spinner } from './components/ui.jsx';
+import { Badge, Button, ErrorBlock, JsonBlock, MethodBadge, Spinner, useDocumentTitle } from './components/ui.jsx';
 import { HeroNetwork } from './components/hero-network.jsx';
 import { Typewriter } from './components/typewriter.jsx';
 import { Reveal } from './components/scroll-reveal.jsx';
 import { Shell } from './components/shell.jsx';
-import { Dashboard } from './pages/dashboard.jsx';
-import { EndpointPage } from './pages/endpoint.jsx';
-import { Settings } from './pages/settings.jsx';
-import { Admin } from './pages/admin.jsx';
+
+const Dashboard = lazy(() => import('./pages/dashboard.jsx').then((m) => ({ default: m.Dashboard })));
+const EndpointPage = lazy(() => import('./pages/endpoint.jsx').then((m) => ({ default: m.EndpointPage })));
+const Settings = lazy(() => import('./pages/settings.jsx').then((m) => ({ default: m.Settings })));
+const Admin = lazy(() => import('./pages/admin.jsx').then((m) => ({ default: m.Admin })));
 
 function Protected({ children, admin = false }) {
   const { user, loading, isAdmin } = useAuth();
@@ -43,6 +44,7 @@ function Protected({ children, admin = false }) {
 
 function Landing() {
   const { user, loading } = useAuth();
+  useDocumentTitle('Webhook Debugger & Replay Workspace');
 
   if (!loading && user) return <Navigate to="/dashboard" replace />;
 
@@ -81,9 +83,7 @@ function Landing() {
             </div>
 
             <h1>
-              See what your
-              <br />
-              webhooks <em>actually do.</em>
+              See what your webhooks <em>actually do.</em>
             </h1>
 
             <Typewriter />
@@ -282,6 +282,8 @@ function Auth({ mode }) {
   const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
+  const isRegister = mode === 'register';
+  useDocumentTitle(isRegister ? 'Create account' : 'Sign in');
 
   useEffect(() => {
     setError('');
@@ -295,8 +297,6 @@ function Auth({ mode }) {
     );
   }
   if (auth.user) return <Navigate to="/dashboard" replace />;
-
-  const isRegister = mode === 'register';
 
   function switchMode(next) {
     if (next === mode) return;
@@ -418,7 +418,6 @@ function Auth({ mode }) {
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
-              {isRegister && <small>Use at least 8 characters for your account password.</small>}
             </label>
 
             <Button kind="primary" type="submit" className="full-width" disabled={busy}>
@@ -429,7 +428,7 @@ function Auth({ mode }) {
 
           <div className="auth-footnote">
             <LockKeyhole size={14} />
-            <span>Short-lived access tokens with HttpOnly refresh cookies.</span>
+            <span>Your session stays signed in securely on this device.</span>
           </div>
         </div>
 
@@ -455,7 +454,7 @@ function Auth({ mode }) {
           </div>
           <div className="art-path">
             <MethodBadge method="POST" />
-            <code>/hooks/ep_stripe_billing</code>
+            <code>/hooks/stripe-billing</code>
             <Badge tone="good">200 OK</Badge>
           </div>
           <div className="art-code">
@@ -499,6 +498,7 @@ function Auth({ mode }) {
 function NotFound() {
   const { user } = useAuth();
   const location = useLocation();
+  useDocumentTitle('Page not found');
 
   const content = (
     <div className="not-found-wrap">
@@ -519,7 +519,7 @@ function NotFound() {
           </Link>
           {user && (
             <Link className="button secondary" to="/settings">
-              Account settings
+              Account
             </Link>
           )}
         </div>
@@ -551,43 +551,51 @@ function NotFound() {
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/" element={<Landing />} />
-      <Route path="/login" element={<Auth mode="login" />} />
-      <Route path="/register" element={<Auth mode="register" />} />
-      <Route
-        path="/dashboard"
-        element={
-          <Protected>
-            <Dashboard />
-          </Protected>
-        }
-      />
-      <Route
-        path="/endpoints/:id"
-        element={
-          <Protected>
-            <EndpointPage />
-          </Protected>
-        }
-      />
-      <Route
-        path="/settings"
-        element={
-          <Protected>
-            <Settings />
-          </Protected>
-        }
-      />
-      <Route
-        path="/admin"
-        element={
-          <Protected admin>
-            <Admin />
-          </Protected>
-        }
-      />
-      <Route path="*" element={<NotFound />} />
-    </Routes>
+    <Suspense
+      fallback={
+        <div className="boot-screen">
+          <Spinner label="Loading…" />
+        </div>
+      }
+    >
+      <Routes>
+        <Route path="/" element={<Landing />} />
+        <Route path="/login" element={<Auth mode="login" />} />
+        <Route path="/register" element={<Auth mode="register" />} />
+        <Route
+          path="/dashboard"
+          element={
+            <Protected>
+              <Dashboard />
+            </Protected>
+          }
+        />
+        <Route
+          path="/endpoints/:id"
+          element={
+            <Protected>
+              <EndpointPage />
+            </Protected>
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <Protected>
+              <Settings />
+            </Protected>
+          }
+        />
+        <Route
+          path="/admin"
+          element={
+            <Protected admin>
+              <Admin />
+            </Protected>
+          }
+        />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </Suspense>
   );
 }

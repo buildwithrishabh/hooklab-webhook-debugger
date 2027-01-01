@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import {
   ArrowLeft,
@@ -26,12 +26,15 @@ import {
   ConfirmModal,
   Copy as CopyText,
   Empty,
+  ErrorBlock,
   Field,
   IconButton,
   JsonBlock,
   MethodBadge,
   Modal,
   Pagination,
+  Panel,
+  PanelHeader,
   SearchInput,
   Select,
   SkeletonList,
@@ -85,6 +88,16 @@ export function EndpointPage() {
     from: '',
     to: '',
   });
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [eventsError, setEventsError] = useState('');
+  const [deliveriesError, setDeliveriesError] = useState('');
+  const eventsAbortRef = useRef(null);
+  const deliveriesAbortRef = useRef(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(filter.search.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [filter.search]);
   const [selected, setSelected] = useState(null);
   const [timeline, setTimeline] = useState([]);
   const [eventDeliveries, setEventDeliveries] = useState([]);
@@ -103,19 +116,20 @@ export function EndpointPage() {
   const [batchUrl, setBatchUrl] = useState('');
   const [deliveryDetail, setDeliveryDetail] = useState(null);
   const [socketState, setSocketState] = useState('connecting');
+  const [socketNonce, setSocketNonce] = useState(0);
 
   const params = useMemo(
     () => ({
       page: meta.page,
       limit: 20,
-      search: filter.search.trim() || undefined,
+      search: debouncedSearch || undefined,
       method: filter.method || undefined,
       signatureStatus: filter.signatureStatus || undefined,
       validationStatus: filter.validationStatus || undefined,
       from: dateValue(filter.from),
       to: dateValue(filter.to, true),
     }),
-    [meta.page, filter]
+    [meta.page, debouncedSearch, filter.method, filter.signatureStatus, filter.validationStatus, filter.from, filter.to]
   );
 
   const loadEndpoint = useCallback(async () => {
@@ -132,15 +146,24 @@ export function EndpointPage() {
 
   const loadEvents = useCallback(
     async (page = meta.page) => {
+      eventsAbortRef.current?.abort();
+      const controller = new AbortController();
+      eventsAbortRef.current = controller;
       setBusy(true);
+      setEventsError('');
       try {
-        const r = await api.events(id, { ...params, page });
+        const r = await api.events(id, { ...params, page }, { signal: controller.signal });
+        if (controller.signal.aborted) return;
         setEvents(r.data || []);
         setMeta(r.meta || { page, totalPages: 1, total: 0 });
       } catch (e) {
+        if (e.name === 'AbortError') return;
+        setEventsError(e.message);
         toast.error(e.message);
       } finally {
-        setBusy(false);
+        if (eventsAbortRef.current === controller) {
+          setBusy(false);
+        }
       }
     },
     [id, params, meta.page, toast]
@@ -148,19 +171,39 @@ export function EndpointPage() {
 
   const loadDeliveries = useCallback(
     async (page = deliveryMeta.page, status = deliveryStatus) => {
+      deliveriesAbortRef.current?.abort();
+      const controller = new AbortController();
+      deliveriesAbortRef.current = controller;
       setBusy(true);
+      setDeliveriesError('');
       try {
-        const r = await api.deliveries(id, { page, limit: 20, status: status || undefined });
+        const r = await api.deliveries(
+          id,
+          { page, limit: 20, status: status || undefined },
+          { signal: controller.signal }
+        );
+        if (controller.signal.aborted) return;
         setDeliveries(r.data || []);
         setDeliveryMeta(r.meta || { page, totalPages: 1, total: 0 });
       } catch (e) {
+        if (e.name === 'AbortError') return;
+        setDeliveriesError(e.message);
         toast.error(e.message);
       } finally {
-        setBusy(false);
+        if (deliveriesAbortRef.current === controller) {
+          setBusy(false);
+        }
       }
     },
     [id, deliveryMeta.page, deliveryStatus, toast]
   );
+
+  useEffect(() => {
+    return () => {
+      eventsAbortRef.current?.abort();
+      deliveriesAbortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     loadEndpoint();
@@ -173,7 +216,7 @@ export function EndpointPage() {
   }, [
     id,
     tab,
-    filter.search,
+    debouncedSearch,
     filter.method,
     filter.signatureStatus,
     filter.validationStatus,
@@ -234,7 +277,7 @@ export function EndpointPage() {
       socket.emit('endpoint:leave', { endpointId: id });
       socket.disconnect();
     };
-  }, [id, endpoint?.id]);
+  }, [id, endpoint?.id, socketNonce]);
 
   async function openEvent(eventId) {
     setSelected(null);
@@ -353,7 +396,7 @@ export function EndpointPage() {
   if (!endpoint) return null;
 
   const receiver = endpoint.webhookUrl;
-  const eventCountBadge = meta.total > 0 ? meta.total : endpoint.eventCount || 0;
+  const eventCountBadge = endpoint.eventCount ?? meta.total ?? 0;
 
   return (
     <Shell
@@ -362,7 +405,11 @@ export function EndpointPage() {
         <>
           <span
             className={`socket-label ${socketState}`}
-            title="Realtime Socket.IO event stream status"
+            title={
+              socketState === 'live'
+                ? 'Receiving live webhook updates'
+                : 'Live updates are disconnected; the API is unaffected. Refresh or retry to reconnect.'
+            }
           >
             <span className={`health-dot ${socketState}`} aria-hidden="true" />
             {socketState === 'live'
@@ -370,6 +417,18 @@ export function EndpointPage() {
               : socketState === 'connecting'
                 ? 'Stream connecting'
                 : 'Stream offline'}
+            {socketState === 'offline' && (
+              <button
+                type="button"
+                className="socket-retry"
+                onClick={() => {
+                  setSocketState('connecting');
+                  setSocketNonce((n) => n + 1);
+                }}
+              >
+                Retry
+              </button>
+            )}
           </span>
           <Button
             onClick={() =>
@@ -383,55 +442,53 @@ export function EndpointPage() {
       }
     >
       <div className="page-wrap endpoint-page">
-        <div className="back-line">
-          <Link to="/dashboard">
-            <ArrowLeft size={14} />
-            All endpoints
-          </Link>
-          <span>/</span>
-          <span>{endpoint.name}</span>
-        </div>
-
-        <div className="endpoint-head">
-          <div className="endpoint-head-main">
-            <div className="endpoint-name-line">
-              <span className={`ep-status ${endpoint.isEnabled ? 'on' : 'off'}`} />
-              <h1>{endpoint.name}</h1>
-              <Badge tone={endpoint.isEnabled ? 'good' : 'neutral'}>
-                {endpoint.isEnabled ? 'Enabled' : 'Paused'}
-              </Badge>
-            </div>
-            <p>{endpoint.description || 'No description provided.'}</p>
-            <div className="receiver-inline">
-              <span>RECEIVER URL</span>
-              <code title={receiver}>{receiver}</code>
+        <div className="ep-detail-bar">
+          <div className="ep-detail-bar-left">
+            <Link to="/dashboard" className="button ghost small" style={{ paddingLeft: 4, paddingRight: 6 }}>
+              <ArrowLeft size={14} />
+              Endpoints
+            </Link>
+            <span className={`ep-status ${endpoint.isEnabled ? 'on' : 'off'}`} aria-hidden="true" />
+            <h1>{endpoint.name}</h1>
+            <Badge tone={endpoint.isEnabled ? 'good' : 'neutral'}>
+              {endpoint.isEnabled ? 'Enabled' : 'Paused'}
+            </Badge>
+            <span className="ep-detail-slug">
+              <code title={receiver}>/hooks/{endpoint.slug}</code>
               <CopyText value={receiver}>Copy URL</CopyText>
-            </div>
+            </span>
           </div>
 
-          <Button
-            onClick={async () => {
-              try {
-                const r = await api.toggleEndpoint(id, !endpoint.isEnabled);
-                setEndpoint(r.data.endpoint);
-                toast.success(endpoint.isEnabled ? 'Endpoint paused.' : 'Endpoint enabled.');
-              } catch (e) {
-                toast.error(e.message);
-              }
-            }}
-          >
-            {endpoint.isEnabled ? (
-              <>
-                <Pause size={14} />
-                Pause receiver
-              </>
-            ) : (
-              <>
-                <Play size={14} />
-                Enable receiver
-              </>
-            )}
-          </Button>
+          <div className="ep-detail-bar-right">
+            <span className="ep-detail-meta">
+              {(endpoint.eventCount || 0).toLocaleString()} events ·{' '}
+              {endpoint.signatureConfig?.enabled ? 'HMAC' : 'No sig'} · {endpoint.retentionDays}d
+            </span>
+            <Button
+              size="small"
+              onClick={async () => {
+                try {
+                  const r = await api.toggleEndpoint(id, !endpoint.isEnabled);
+                  setEndpoint(r.data.endpoint);
+                  toast.success(endpoint.isEnabled ? 'Endpoint paused.' : 'Endpoint enabled.');
+                } catch (e) {
+                  toast.error(e.message);
+                }
+              }}
+            >
+              {endpoint.isEnabled ? (
+                <>
+                  <Pause size={13} />
+                  Pause
+                </>
+              ) : (
+                <>
+                  <Play size={13} />
+                  Enable
+                </>
+              )}
+            </Button>
+          </div>
         </div>
 
         {secret && (
@@ -451,32 +508,13 @@ export function EndpointPage() {
           </div>
         )}
 
-        <div className="endpoint-summary">
-          <div>
-            <span>Captured events</span>
-            <b>{(endpoint.eventCount || 0).toLocaleString()}</b>
-          </div>
-          <div>
-            <span>Last request</span>
-            <b>{relative(endpoint.lastEventAt)}</b>
-          </div>
-          <div>
-            <span>Signature check</span>
-            <b>{endpoint.signatureConfig?.enabled ? 'HMAC-SHA256' : 'Not configured'}</b>
-          </div>
-          <div>
-            <span>Retention</span>
-            <b>{endpoint.retentionDays} days</b>
-          </div>
-        </div>
-
         <Tabs
           activeId={tab}
           onChange={setTab}
           label="Endpoint sections"
           items={[
             { id: 'events', label: 'Event stream', count: eventCountBadge },
-            { id: 'deliveries', label: 'Deliveries', count: deliveryMeta.total > 0 ? deliveryMeta.total : null },
+            { id: 'deliveries', label: 'Deliveries', count: deliveryMeta.total > 0 ? deliveryMeta.total : false },
             { id: 'settings', label: 'Configuration' },
           ]}
         />
@@ -542,8 +580,19 @@ export function EndpointPage() {
                 </div>
 
                 <div className="compare-actions">
-                  {compareIds.length > 0 && <span>{compareIds.length}/2 selected</span>}
-                  <Button size="small" disabled={compareIds.length !== 2} onClick={doCompare}>
+                  <span className="compare-hint">
+                    {compareIds.length < 2
+                      ? compareIds.length === 0
+                        ? 'Select 2 events to compare'
+                        : '1/2 selected · pick 1 more'
+                      : '2/2 selected'}
+                  </span>
+                  <Button
+                    size="small"
+                    disabled={compareIds.length !== 2}
+                    title={compareIds.length !== 2 ? 'Select 2 events to compare' : 'Compare selected events'}
+                    onClick={doCompare}
+                  >
                     <GitCompare size={14} />
                     Compare events
                   </Button>
@@ -570,7 +619,16 @@ export function EndpointPage() {
               </div>
             )}
 
-            {events.length === 0 && !busy ? (
+            {eventsError && (
+              <div className="tab-error-banner">
+                <ErrorBlock error={eventsError} />
+                <Button size="small" onClick={() => loadEvents()}>
+                  Retry
+                </Button>
+              </div>
+            )}
+
+            {events.length === 0 && !busy && !eventsError ? (
               <Empty
                 icon={Webhook}
                 title="No matching requests"
@@ -585,43 +643,49 @@ export function EndpointPage() {
                 <div className="event-list">
                   {events.map((event) => (
                     <div
-                      role="button"
-                      tabIndex={0}
                       className={`event-row ${selected?.id === event.id ? 'current' : ''}`}
                       key={event.id}
-                      onClick={() => openEvent(event.id)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          openEvent(event.id);
-                        }
-                      }}
                     >
-                      <MethodBadge method={event.method} />
-                      <span className="event-path">
-                        <b>{event.path || `/hooks/${endpoint.slug}`}</b>
-                        <small>
-                          {event.contentType || 'Unknown content type'} · {event.bodySizeBytes} B
-                        </small>
-                      </span>
-                      <span className="event-checks">
-                        <Badge tone={statusTone(event.signatureStatus)}>
-                          {event.signatureStatus === 'not_configured'
-                            ? 'No sig'
-                            : event.signatureStatus}
-                        </Badge>
-                        <Badge tone={statusTone(event.validationStatus)}>
-                          {event.validationStatus === 'not_configured'
-                            ? 'No rules'
-                            : event.validationStatus}
-                        </Badge>
-                      </span>
-                      <span className="event-date">{time(event.receivedAt)}</span>
-                      <label
-                        className="compare-check"
-                        title="Select for comparison"
-                        onClick={(e) => e.stopPropagation()}
+                      <button
+                        type="button"
+                        className="event-row-trigger"
+                        onClick={() => openEvent(event.id)}
                       >
+                        <MethodBadge method={event.method} />
+                        <span className="event-row-body">
+                          <span className="event-row-top">
+                            <span
+                              className="event-row-path"
+                              title={event.path || `/hooks/${endpoint.slug}`}
+                            >
+                              {event.path || `/hooks/${endpoint.slug}`}
+                            </span>
+                            <span className="event-row-time">{time(event.receivedAt)}</span>
+                          </span>
+                          <span className="event-row-bottom">
+                            <span className="event-row-meta">
+                              {event.contentType || 'Unknown type'} · {event.bodySizeBytes} B
+                            </span>
+                            <span className="event-row-badges">
+                              <Badge tone={statusTone(event.signatureStatus)}>
+                                <span className="check-pill-label">Sig:</span>
+                                {event.signatureStatus === 'not_configured'
+                                  ? 'off'
+                                  : event.signatureStatus}
+                              </Badge>
+                              <Badge tone={statusTone(event.validationStatus)}>
+                                <span className="check-pill-label">Body:</span>
+                                {event.validationStatus === 'not_configured'
+                                  ? 'off'
+                                  : event.validationStatus === 'skipped_non_json'
+                                    ? 'skipped'
+                                    : event.validationStatus}
+                              </Badge>
+                            </span>
+                          </span>
+                        </span>
+                      </button>
+                      <label className="compare-check" title="Select for comparison">
                         <input
                           type="checkbox"
                           aria-label={`Select event ${shortId(event.id)} for comparison`}
@@ -637,7 +701,7 @@ export function EndpointPage() {
                           }
                         />
                       </label>
-                      <ArrowRight size={14} />
+                      <ArrowRight size={14} className="event-row-arrow" aria-hidden="true" />
                     </div>
                   ))}
                 </div>
@@ -672,39 +736,48 @@ export function EndpointPage() {
 
         {tab === 'deliveries' && (
           <section className="stream-section">
-            <div className="delivery-top">
-              <div>
-                <h2>Delivery attempts</h2>
-                <p>Every replay, its queue status, and the HTTP response from your destination.</p>
-              </div>
-              <div className="delivery-top-actions">
-                <Select
-                  className="delivery-select"
-                  ariaLabel="Filter deliveries by status"
-                  value={deliveryStatus}
-                  onChange={setDeliveryStatus}
-                  options={[
-                    { value: '', label: 'All statuses' },
-                    { value: 'queued', label: 'Queued' },
-                    { value: 'in_progress', label: 'In progress' },
-                    { value: 'succeeded', label: 'Succeeded' },
-                    { value: 'failed', label: 'Failed' },
-                  ]}
-                />
-                <Button
-                  kind="primary"
-                  onClick={() => {
-                    setBatchUrl(endpoint.destinationUrl || '');
-                    setBatchOpen(true);
-                  }}
-                >
-                  <RotateCcw size={14} />
-                  Replay failed · up to 25
+            {deliveriesError && (
+              <div className="tab-error-banner">
+                <ErrorBlock error={deliveriesError} />
+                <Button size="small" onClick={() => loadDeliveries()}>
+                  Retry
                 </Button>
               </div>
-            </div>
+            )}
 
-            <div className="delivery-table-wrap">
+            <Panel className="overflow-visible">
+              <PanelHeader
+                title="Delivery attempts"
+                right={
+                  <div className="delivery-top-actions">
+                    <Select
+                      className="delivery-select"
+                      ariaLabel="Filter deliveries by status"
+                      value={deliveryStatus}
+                      onChange={setDeliveryStatus}
+                      options={[
+                        { value: '', label: 'All statuses' },
+                        { value: 'queued', label: 'Queued' },
+                        { value: 'in_progress', label: 'In progress' },
+                        { value: 'succeeded', label: 'Succeeded' },
+                        { value: 'failed', label: 'Failed' },
+                      ]}
+                    />
+                    <Button
+                      kind="secondary"
+                      size="small"
+                      onClick={() => {
+                        setBatchUrl(endpoint.destinationUrl || '');
+                        setBatchOpen(true);
+                      }}
+                    >
+                      <RotateCcw size={13} />
+                      Replay failed · up to 25
+                    </Button>
+                  </div>
+                }
+              />
+
               <div className="table-scroll">
                 <table className="data-table delivery-table">
                   <colgroup>
@@ -773,12 +846,12 @@ export function EndpointPage() {
                   </tbody>
                 </table>
               </div>
-              {deliveries.length === 0 && !busy && (
+              {deliveries.length === 0 && !busy && !deliveriesError && (
                 <div className="table-empty">
                   No delivery attempts yet. Open a captured event and replay it to start a delivery.
                 </div>
               )}
-            </div>
+            </Panel>
 
             <Pagination
               page={deliveryMeta.page}
@@ -790,19 +863,25 @@ export function EndpointPage() {
 
         {tab === 'settings' && (
           <section className="config-layout">
-            <div className="config-card">
-              <div className="section-title">
-                <div>
-                  <div className="eyebrow">RECEIVER CONFIGURATION</div>
-                  <h2>How this endpoint behaves</h2>
-                </div>
-                <Button kind="primary" onClick={() => setEditOpen(true)}>
-                  <Settings2 size={14} />
-                  Edit settings
-                </Button>
-              </div>
+            <Panel>
+              <PanelHeader
+                title="Endpoint settings"
+                right={
+                  <div className="section-title-actions">
+                    <Button size="small" onClick={() => setRotateOpen(true)}>
+                      <KeyRound size={13} />
+                      Rotate secret
+                    </Button>
+                    <Button size="small" kind="primary" onClick={() => setEditOpen(true)}>
+                      <Settings2 size={13} />
+                      Edit settings
+                    </Button>
+                  </div>
+                }
+              />
 
-              <div className="config-grid">
+              <div style={{ padding: '0 20px 18px' }}>
+                <div className="config-grid">
                 <div>
                   <span>Slug</span>
                   <code>{endpoint.slug}</code>
@@ -833,35 +912,21 @@ export function EndpointPage() {
                 </div>
               </div>
 
-              {endpoint.validationRules?.length > 0 && (
-                <div className="rule-summary">
-                  <div className="rule-summary-title">Active payload rules</div>
-                  {endpoint.validationRules.map((r, i) => (
-                    <div className="rule-summary-item" key={i}>
-                      <code>{r.field}</code>
-                      <Badge>{r.type}</Badge>
-                      <span>{r.required ? 'required' : 'optional'}</span>
-                      {r.enum && <small>allowed: {r.enum.join(', ')}</small>}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="config-card split-actions">
-              <div>
-                <div className="eyebrow">SIGNING KEY</div>
-                <h3>Rotate signing secret</h3>
-                <p>
-                  Requests signed with the old secret will fail HMAC verification immediately. The
-                  new secret is displayed once.
-                </p>
+                {endpoint.validationRules?.length > 0 && (
+                  <div className="rule-summary">
+                    <div className="rule-summary-title">Active payload rules</div>
+                    {endpoint.validationRules.map((r) => (
+                      <div className="rule-summary-item" key={`${r.field}-${r.type}-${r.required ? 'req' : 'opt'}`}>
+                        <code>{r.field}</code>
+                        <Badge>{r.type}</Badge>
+                        <span>{r.required ? 'required' : 'optional'}</span>
+                        {r.enum && <small>allowed: {r.enum.join(', ')}</small>}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-              <Button onClick={() => setRotateOpen(true)}>
-                <KeyRound size={14} />
-                Rotate secret
-              </Button>
-            </div>
+            </Panel>
 
             <div className="config-card split-actions destructive-card">
               <div>

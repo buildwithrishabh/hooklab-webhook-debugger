@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button, ErrorBlock, Field, IconButton, Modal, Select } from './ui.jsx';
 
-const freshRule = () => ({ field: '', type: 'string', required: true, enumText: '' });
+const freshRule = () => ({ id: crypto.randomUUID(), field: '', type: 'string', required: true, enumText: '' });
 
 function parseEnum(text) {
   const source = text.trim();
@@ -45,6 +45,7 @@ export function EndpointForm({ open, initial, busy, onClose, onSave }) {
             headerName: initial.signatureConfig?.headerName || 'x-webhook-signature',
             retentionDays: initial.retentionDays ?? 30,
             rules: (initial.validationRules || []).map((r) => ({
+              id: crypto.randomUUID(),
               field: r.field,
               type: r.type,
               required: r.required !== false,
@@ -236,7 +237,7 @@ export function EndpointForm({ open, initial, busy, onClose, onSave }) {
           ) : (
             <div className="rule-list">
               {form.rules.map((rule, index) => (
-                <div className="rule-row" key={index}>
+                <div className="rule-row" key={rule.id}>
                   <input
                     aria-label="Field path"
                     placeholder="data.customer.id"

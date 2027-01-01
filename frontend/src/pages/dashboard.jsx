@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Activity,
-  ArrowDownRight,
-  ArrowRight,
-  Plus,
-  RefreshCw,
-  ShieldCheck,
-  Webhook,
-} from 'lucide-react';
+import { ArrowRight, Plus, RefreshCw, ShieldCheck, Webhook, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api.js';
 import { useToast } from '../state/toast.jsx';
@@ -18,10 +10,13 @@ import {
   Empty,
   ErrorBlock,
   PageHeader,
+  Panel,
+  PanelFooter,
+  PanelHeader,
   SearchInput,
   SkeletonList,
-  StatCard,
-  time,
+  StatStrip,
+  relative,
 } from '../components/ui.jsx';
 import { Shell } from '../components/shell.jsx';
 import { EndpointForm } from '../components/endpoint-form.jsx';
@@ -31,6 +26,7 @@ export function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [togglingId, setTogglingId] = useState(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [open, setOpen] = useState(false);
@@ -83,12 +79,16 @@ export function Dashboard() {
   async function toggle(event, item) {
     event.preventDefault();
     event.stopPropagation();
+    if (togglingId) return;
+    setTogglingId(item.id);
     try {
       const r = await api.toggleEndpoint(item.id, !item.isEnabled);
       setItems((old) => old.map((x) => (x.id === item.id ? r.data.endpoint : x)));
       toast.success(`${item.name} ${r.data.endpoint.isEnabled ? 'enabled' : 'paused'}.`);
     } catch (e) {
       toast.error(e.message);
+    } finally {
+      setTogglingId(null);
     }
   }
 
@@ -102,11 +102,11 @@ export function Dashboard() {
       actions={
         <>
           <Button onClick={load} disabled={loading}>
-            <RefreshCw size={14} />
+            <RefreshCw size={14} className={loading ? 'icon-spin' : ''} aria-hidden="true" />
             Refresh
           </Button>
           <Button kind="primary" onClick={() => setOpen(true)}>
-            <Plus size={15} />
+            <Plus size={15} aria-hidden="true" />
             New endpoint
           </Button>
         </>
@@ -114,31 +114,18 @@ export function Dashboard() {
     >
       <div className="page-wrap">
         <PageHeader
-          eyebrow="YOUR RECEIVERS"
           title="Endpoints"
-          description="Create, monitor, and debug webhook receiver URLs across your workspace."
+          description="Each endpoint captures incoming requests, verifies signatures, and lets you replay safely."
         />
 
-        <div className="stat-grid">
-          <StatCard
-            label="Enabled endpoints"
-            value={enabled}
-            detail={`of ${items.length} total receivers`}
-            icon={Activity}
-          />
-          <StatCard
-            label="Events captured"
-            value={totalEvents}
-            detail="Across all your endpoints"
-            icon={ArrowDownRight}
-          />
-          <StatCard
-            label="Signature checks"
-            value={signed}
-            detail="Endpoints using HMAC-SHA256"
-            icon={ShieldCheck}
-          />
-        </div>
+        <StatStrip
+          cols={3}
+          items={[
+            { label: 'Enabled', value: enabled, suffix: `/ ${items.length}` },
+            { label: 'Events captured', value: totalEvents },
+            { label: 'Signed endpoints', value: signed },
+          ]}
+        />
 
         {secret && (
           <div className="secret-banner" role="status">
@@ -148,161 +135,151 @@ export function Dashboard() {
             <div className="secret-copy">
               <strong>Signing secret for {secret.name}</strong>
               <p>
-                This secret is shown once. Copy it into your provider’s webhook settings before
+                This secret is shown once. Copy it into your provider&apos;s webhook settings before
                 dismissing.
               </p>
               <code>{secret.value}</code>
             </div>
-            <CopyText value={secret.value}>Copy secret</CopyText>
-            <button className="dismiss" onClick={() => setSecret(null)} aria-label="Dismiss">
-              ×
+            <CopyText value={secret.value} label="Copy signing secret">Copy secret</CopyText>
+            <button type="button" className="dismiss" onClick={() => setSecret(null)} aria-label="Dismiss signing secret banner">
+              <X size={16} aria-hidden="true" />
             </button>
           </div>
         )}
 
         {loadError && (
-          <div style={{ marginBottom: 18 }}>
+          <div className="tab-error-banner">
             <ErrorBlock error={loadError} />
+            <Button size="small" onClick={load}>
+              Retry
+            </Button>
           </div>
         )}
 
-        <div className="list-toolbar">
-          <div>
-            <h2>
-              All endpoints <span>{filtered.length}</span>
-            </h2>
-            <p>Select a receiver to inspect its live event stream and replay history.</p>
-          </div>
-
-          <div className="toolbar-filters">
-            <div className="filter-pills" role="group" aria-label="Filter by status">
-              {[
-                ['all', 'All'],
-                ['enabled', 'Enabled'],
-                ['paused', 'Paused'],
-              ].map(([value, label]) => (
-                <button
-                  type="button"
-                  key={value}
-                  className={statusFilter === value ? 'active' : ''}
-                  onClick={() => setStatusFilter(value)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <SearchInput
-              value={search}
-              onChange={setSearch}
-              placeholder="Filter by name or slug"
-              label="Filter endpoints"
-            />
-          </div>
-        </div>
-
-        {loading ? (
-          <SkeletonList rows={3} />
-        ) : filtered.length === 0 ? (
-          <Empty
-            icon={Webhook}
-            title={items.length ? 'No endpoints match' : 'Nothing receiving yet'}
-            text={
-              items.length
-                ? 'Try another search term or status filter.'
-                : 'Create an endpoint to get a webhook URL and start capturing requests live.'
-            }
-            action={
-              items.length ? (
-                <Button
-                  onClick={() => {
-                    setSearch('');
-                    setStatusFilter('all');
-                  }}
-                >
-                  Clear filters
-                </Button>
-              ) : (
-                <Button kind="primary" onClick={() => setOpen(true)}>
-                  <Plus size={15} />
-                  Create endpoint
-                </Button>
-              )
+        <Panel>
+          <PanelHeader
+            title={`Endpoints (${filtered.length})`}
+            right={
+              <>
+                <div className="filter-pills" role="group" aria-label="Filter by status">
+                  {[
+                    ['all', 'All'],
+                    ['enabled', 'Enabled'],
+                    ['paused', 'Paused'],
+                  ].map(([value, label]) => (
+                    <button
+                      type="button"
+                      key={value}
+                      aria-pressed={statusFilter === value}
+                      className={statusFilter === value ? 'active' : ''}
+                      onClick={() => setStatusFilter(value)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <SearchInput
+                  value={search}
+                  onChange={setSearch}
+                  placeholder="Filter by name or slug"
+                  label="Filter endpoints"
+                />
+              </>
             }
           />
-        ) : (
-          <div className="ep-table-shell">
-            <div className="ep-table-head" aria-hidden="true">
-              <span>ENDPOINT</span>
-              <span>RECEIVER URL</span>
-              <span>EVENTS</span>
-              <span>SIGNATURE</span>
-              <span>LAST REQUEST</span>
-              <span className="align-right">ACTIONS</span>
+
+          {loading ? (
+            <div className="panel-pad">
+              <SkeletonList rows={3} />
             </div>
-            <div className="endpoint-list">
-              {filtered.map((item) => (
-                <Link className="endpoint-card" to={`/endpoints/${item.id}`} key={item.id}>
-                  <div className="ep-main">
-                    <span
-                      className={`ep-status ${item.isEnabled ? 'on' : 'off'}`}
-                      title={item.isEnabled ? 'Enabled' : 'Paused'}
-                    />
-                    <div className="ep-title">
-                      <div className="ep-name">
-                        <span>{item.name}</span>
-                        <ArrowRight size={13} />
-                      </div>
-                      <p title={item.description || ''}>
-                        {item.description || 'No description provided'}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="ep-url-pill" title={item.webhookUrl}>
-                    <code>{item.webhookUrl}</code>
-                    <CopyText value={item.webhookUrl}>Copy</CopyText>
-                  </div>
-
-                  <div className="ep-cell ep-num">
-                    <strong>{(item.eventCount || 0).toLocaleString()}</strong>
-                  </div>
-
-                  <div className="ep-cell">
-                    {item.signatureConfig?.enabled ? (
-                      <Badge tone="good">Verified</Badge>
-                    ) : (
-                      <Badge>Off</Badge>
-                    )}
-                  </div>
-
-                  <div className="ep-cell ep-last">
-                    <span>{time(item.lastEventAt)}</span>
-                  </div>
-
-                  <div className="ep-actions">
-                    <Button size="small" onClick={(e) => toggle(e, item)}>
-                      {item.isEnabled ? 'Pause' : 'Enable'}
+          ) : loadError ? (
+            <div className="table-empty">
+              Unable to load endpoints. Use Retry above once the API is available.
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="panel-pad panel-pad-empty">
+              <Empty
+                icon={Webhook}
+                title={items.length ? 'No endpoints match' : 'Create your first endpoint'}
+                text={
+                  items.length
+                    ? 'Try another search term or status filter.'
+                    : 'Get a dedicated webhook URL in seconds. Point Stripe, GitHub, or curl at it to inspect payloads live.'
+                }
+                action={
+                  items.length ? (
+                    <Button
+                      onClick={() => {
+                        setSearch('');
+                        setStatusFilter('all');
+                      }}
+                    >
+                      Clear filters
                     </Button>
-                    <span className="ep-open" aria-hidden="true">
-                      <ArrowRight size={14} />
+                  ) : (
+                    <Button kind="primary" onClick={() => setOpen(true)}>
+                      <Plus size={15} aria-hidden="true" />
+                      New endpoint
+                    </Button>
+                  )
+                }
+              />
+            </div>
+          ) : (
+            <div className="ep-panel-list" role="list">
+              {filtered.map((item) => (
+                <div className="ep-panel-row" role="listitem" key={item.id}>
+                  <div className="ep-panel-row-grid">
+                    <div className="ep-panel-main">
+                      <span className="ep-panel-row-title">
+                        <span
+                          className={`ep-status ${item.isEnabled ? 'on' : 'off'}`}
+                          aria-hidden="true"
+                        />
+                        <Link className="ep-panel-row-link" to={`/endpoints/${item.id}`}>
+                          <span className="ep-panel-row-name">{item.name}</span>
+                        </Link>
+                        <Badge tone={item.isEnabled ? 'good' : 'neutral'}>
+                          {item.isEnabled ? 'Enabled' : 'Paused'}
+                        </Badge>
+                        {item.signatureConfig?.enabled && <Badge>HMAC</Badge>}
+                      </span>
+                      {item.description && <p className="ep-panel-desc">{item.description}</p>}
+                      <span className="ep-panel-url" title={item.webhookUrl}>
+                        <code>{item.webhookUrl}</code>
+                        <CopyText value={item.webhookUrl} label={`Copy webhook URL for ${item.name}`}>
+                          Copy
+                        </CopyText>
+                      </span>
+                    </div>
+
+                    <span className="ep-panel-row-count">
+                      <b>{(item.eventCount || 0).toLocaleString()}</b> events
+                    </span>
+                    <span className="ep-panel-row-time">{relative(item.lastEventAt)}</span>
+                    <span className="ep-panel-row-action">
+                      <Button
+                        size="small"
+                        className="ep-toggle-btn"
+                        loading={togglingId === item.id}
+                        disabled={togglingId !== null && togglingId !== item.id}
+                        onClick={(e) => toggle(e, item)}
+                      >
+                        {item.isEnabled ? 'Pause' : 'Enable'}
+                      </Button>
+                      <ArrowRight size={14} className="event-row-arrow" aria-hidden="true" />
                     </span>
                   </div>
-                </Link>
+                </div>
               ))}
             </div>
-          </div>
-        )}
+          )}
 
-        <div className="tip-line">
-          <span className="tip-mark">i</span>
-          <span>
-            Captured payloads are retained per endpoint and automatically purged after expiration.
-          </span>
-          <Link to="/settings">
-            Account details
-            <ArrowRight size={13} />
-          </Link>
-        </div>
+          <PanelFooter
+            left="Events expire automatically based on each endpoint's retention setting"
+            right={`${filtered.length} of ${items.length} shown`}
+          />
+        </Panel>
       </div>
 
       <EndpointForm open={open} busy={busy} onClose={() => setOpen(false)} onSave={create} />

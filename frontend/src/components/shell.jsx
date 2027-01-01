@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   ArrowUpRight,
@@ -13,7 +13,7 @@ import {
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../state/auth.jsx';
 import { healthUrl } from '../lib/api.js';
-import { IconButton } from './ui.jsx';
+import { IconButton, useDocumentTitle } from './ui.jsx';
 
 const HEALTH_LABELS = {
   checking: 'Checking API…',
@@ -26,7 +26,10 @@ export function Shell({ children, title, actions }) {
   const { user, isAdmin, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [health, setHealth] = useState('checking');
+  const drawerRef = useRef(null);
+  const menuBtnRef = useRef(null);
   const navigate = useNavigate();
+  useDocumentTitle(title);
 
   useEffect(() => {
     let active = true;
@@ -49,11 +52,50 @@ export function Shell({ children, title, actions }) {
 
   useEffect(() => {
     if (!mobileOpen) return undefined;
+    const drawer = drawerRef.current;
+    const getFocusable = () =>
+      drawer
+        ? Array.from(
+            drawer.querySelectorAll(
+              'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+            )
+          ).filter((el) => el.offsetParent !== null)
+        : [];
+
+    const focusTimer = window.setTimeout(() => {
+      const items = getFocusable();
+      (items[0] || drawer)?.focus();
+    }, 0);
+
     const onKey = (e) => {
-      if (e.key === 'Escape') setMobileOpen(false);
+      if (e.key === 'Escape') {
+        setMobileOpen(false);
+        return;
+      }
+      if (e.key === 'Tab' && drawer) {
+        const items = getFocusable();
+        if (!items.length) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+      menuBtnRef.current?.focus();
+    };
   }, [mobileOpen]);
 
   async function handleSignOut() {
@@ -128,11 +170,18 @@ export function Shell({ children, title, actions }) {
       <aside className="sidebar">{sidebarContent}</aside>
 
       {mobileOpen && (
-        <div className="mobile-shade" onClick={closeMobile}>
+        <div
+          className="mobile-shade"
+          role="presentation"
+          onMouseDown={(event) => event.target === event.currentTarget && closeMobile()}
+        >
           <aside
+            ref={drawerRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Workspace navigation"
             className="sidebar mobile-sidebar"
-            onClick={(event) => event.stopPropagation()}
-            aria-label="Mobile navigation"
           >
             {sidebarContent}
           </aside>
@@ -142,7 +191,12 @@ export function Shell({ children, title, actions }) {
       <main className="main-area">
         <header className="topbar">
           <div className="top-left">
-            <IconButton label="Open navigation" className="mobile-menu" onClick={() => setMobileOpen(true)}>
+            <IconButton
+              ref={menuBtnRef}
+              label="Open navigation"
+              className="mobile-menu"
+              onClick={() => setMobileOpen(true)}
+            >
               <Menu size={19} />
             </IconButton>
             <span className="top-eyebrow">WORKSPACE</span>
@@ -152,12 +206,15 @@ export function Shell({ children, title, actions }) {
 
           <div className="top-actions">
             {actions}
-            <span className={`top-health ${health}`}>
-              <Activity size={13} aria-hidden="true" />
-              {HEALTH_LABELS[health] || health}
-            </span>
           </div>
         </header>
+
+        {(health === 'offline' || health === 'degraded') && (
+          <div className={`mobile-api-banner ${health}`} role="status">
+            <Activity size={13} aria-hidden="true" />
+            <span>{HEALTH_LABELS[health]}</span>
+          </div>
+        )}
 
         <div className="page-content">{children}</div>
 

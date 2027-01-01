@@ -4,8 +4,6 @@ import {
   Database,
   RefreshCw,
   Server,
-  Users,
-  Webhook,
 } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useAuth } from '../state/auth.jsx';
@@ -14,13 +12,16 @@ import {
   Badge,
   Button,
   ConfirmModal,
+  ErrorBlock,
   Field,
   PageHeader,
   Pagination,
+  Panel,
+  PanelHeader,
   SearchInput,
   Select,
   SkeletonList,
-  StatCard,
+  StatStrip,
   formatUptime,
   statusTone,
   time,
@@ -41,6 +42,7 @@ export function Admin() {
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [target, setTarget] = useState(null);
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
@@ -57,6 +59,7 @@ export function Admin() {
     async (quiet = false) => {
       if (quiet) setRefreshing(true);
       else setLoading(true);
+      setLoadError('');
       try {
         const [s, h, u] = await Promise.all([
           api.adminStats(),
@@ -73,6 +76,7 @@ export function Admin() {
         setUsers(u.data.users || []);
         setPagination(u.data.pagination || { page, totalPages: 1, total: 0 });
       } catch (e) {
+        setLoadError(e.message);
         toast.error(e.message);
       } finally {
         setLoading(false);
@@ -112,111 +116,114 @@ export function Admin() {
     <Shell
       title="Admin"
       actions={
-        <Button onClick={() => load(true)} disabled={refreshing}>
-          <RefreshCw size={14} />
+        <Button onClick={() => load(true)} disabled={refreshing || loading}>
+          <RefreshCw size={14} className={refreshing || loading ? 'icon-spin' : ''} aria-hidden="true" />
           Refresh
         </Button>
       }
     >
       <div className="page-wrap admin-page">
         <PageHeader
-          eyebrow="OPERATIONS"
-          title="Platform overview"
-          description="Account activity, webhook throughput, and API infrastructure readiness."
+          title="Admin"
+          description="Platform usage, service health, and account access."
         />
+
+        {loadError && (
+          <div className="tab-error-banner">
+            <ErrorBlock error={loadError} />
+            <Button size="small" onClick={() => load(Boolean(stats))}>
+              Retry
+            </Button>
+          </div>
+        )}
 
         {loading && !stats ? (
           <SkeletonList rows={4} />
         ) : (
           <>
-            <div className="admin-stat-grid">
-              <StatCard
-                label="Users"
-                value={stats?.users?.total || 0}
-                detail={`${stats?.users?.active || 0} active · ${stats?.users?.suspended || 0} suspended`}
-                icon={Users}
-              />
-              <StatCard
-                label="Endpoints"
-                value={stats?.endpoints?.total || 0}
-                detail="Configured receivers"
-                icon={Webhook}
-              />
-              <StatCard
-                label="Events · 24h"
-                value={stats?.events?.last24h || 0}
-                detail={`${(stats?.events?.total || 0).toLocaleString()} captured overall`}
-                icon={Activity}
-              />
-              <StatCard
-                label="Deliveries · 24h"
-                value={stats?.deliveries?.last24h || 0}
-                detail={`${stats?.deliveries?.failed || 0} failed overall`}
-                icon={Server}
-              />
-            </div>
+            <StatStrip
+              cols={4}
+              items={[
+                {
+                  label: 'Users',
+                  value: stats?.users?.total || 0,
+                  detail: `${stats?.users?.active || 0} active · ${stats?.users?.suspended || 0} suspended`,
+                },
+                {
+                  label: 'Endpoints',
+                  value: stats?.endpoints?.total || 0,
+                  detail: 'Total configured',
+                },
+                {
+                  label: 'Events · 24h',
+                  value: stats?.events?.last24h || 0,
+                  detail: `${(stats?.events?.total || 0).toLocaleString()} overall`,
+                },
+                {
+                  label: 'Deliveries · 24h',
+                  value: stats?.deliveries?.last24h || 0,
+                  detail: `${stats?.deliveries?.failed || 0} failed overall`,
+                },
+              ]}
+            />
 
-            <section className="infra-panel">
-              <div className="infra-title">
-                <div>
-                  <div className="eyebrow">INFRASTRUCTURE</div>
-                  <h2>Service checks</h2>
-                </div>
-                <span>API uptime {formatUptime(health?.uptimeSeconds)}</span>
-              </div>
+            <Panel className="infra-panel">
+              <PanelHeader
+                title="Service health"
+                statusDot={health?.status === 'ready' ? 'ready' : 'degraded'}
+                right={<span className="infra-uptime">Uptime {formatUptime(health?.uptimeSeconds)}</span>}
+              />
 
               <div className="infra-grid">
                 <Infra
                   icon={Database}
                   name="MongoDB"
                   value={health?.checks?.mongodb?.status || 'unknown'}
+                  detail="Database"
                 />
                 <Infra
                   icon={Server}
                   name="Redis"
                   value={health?.checks?.redis?.status || 'unknown'}
+                  detail="Cache"
                 />
                 <Infra
                   icon={Activity}
-                  name="Queue access"
+                  name="Delivery queue"
                   value={queueHealth}
-                  detail="Redis queue stats readable (not a worker heartbeat)."
+                  detail="Background jobs"
                 />
               </div>
-            </section>
+            </Panel>
 
-            <section className="users-panel">
-              <div className="users-toolbar">
-                <div>
-                  <h2>
-                    Accounts <span>{pagination.total}</span>
-                  </h2>
-                  <p>Search and manage user access across the workspace.</p>
-                </div>
-
-                <div className="user-filters">
-                  <SearchInput
-                    value={query}
-                    onChange={setQuery}
-                    placeholder="Search name or email"
-                    label="Search user accounts"
-                  />
-                  <Select
-                    className="user-filter-select"
-                    ariaLabel="Filter account status"
-                    value={status}
-                    onChange={(next) => {
-                      setStatus(next);
-                      setPage(1);
-                    }}
-                    options={[
-                      { value: '', label: 'All accounts' },
-                      { value: 'false', label: 'Active' },
-                      { value: 'true', label: 'Suspended' },
-                    ]}
-                  />
-                </div>
-              </div>
+            <Panel className="users-panel overflow-visible">
+              <PanelHeader
+                title={`Accounts · ${search || status ? `${pagination.total} matching` : pagination.total}`}
+                right={
+                  <div className="user-filters">
+                    <SearchInput
+                      value={query}
+                      onChange={setQuery}
+                      placeholder="Search name or email"
+                      label="Search user accounts"
+                    />
+                    <Select
+                      className="user-filter-select"
+                      ariaLabel="Filter account status"
+                      value={status}
+                      onChange={(next) => {
+                        setStatus(next);
+                        setPage(1);
+                      }}
+                      options={[
+                        { value: '', label: 'All accounts' },
+                        { value: 'false', label: 'Active' },
+                        { value: 'true', label: 'Suspended' },
+                      ]}
+                    />
+                  </div>
+                }
+              />
 
               <div className="table-scroll">
                 <table className="data-table users-table">
@@ -226,7 +233,7 @@ export function Admin() {
                       <th>ROLE</th>
                       <th>STATUS</th>
                       <th>LAST SIGN IN</th>
-                      <th />
+                      <th className="align-right">ACTIONS</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -248,19 +255,23 @@ export function Admin() {
                               {person.isSuspended ? 'Suspended' : 'Active'}
                             </Badge>
                           </td>
-                          <td>{time(person.lastLoginAt)}</td>
+                          <td className="users-time-cell">{time(person.lastLoginAt)}</td>
                           <td className="align-right">
-                            <Button
-                              size="small"
-                              kind={person.isSuspended ? 'secondary' : 'danger'}
-                              disabled={isSelf}
-                              onClick={() => {
-                                setTarget(person);
-                                setReason('');
-                              }}
-                            >
-                              {isSelf ? 'Current user' : person.isSuspended ? 'Reactivate' : 'Suspend'}
-                            </Button>
+                            {isSelf ? (
+                              <Badge>You</Badge>
+                            ) : (
+                              <Button
+                                size="small"
+                                kind="secondary"
+                                className={`users-action-btn ${person.isSuspended ? '' : 'suspend-quiet'}`.trim()}
+                                onClick={() => {
+                                  setTarget(person);
+                                  setReason('');
+                                }}
+                              >
+                                {person.isSuspended ? 'Reactivate' : 'Suspend'}
+                              </Button>
+                            )}
                           </td>
                         </tr>
                       );
@@ -277,7 +288,7 @@ export function Admin() {
                 pages={pagination.totalPages}
                 onPage={(next) => setPage(next)}
               />
-            </section>
+            </Panel>
           </>
         )}
       </div>
@@ -311,17 +322,22 @@ export function Admin() {
   );
 }
 
+function formatStatusLabel(value = 'unknown') {
+  const s = String(value || 'unknown');
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
 function Infra({ icon: Icon, name, value, detail }) {
   return (
     <div className="infra-item">
       <span className="infra-icon">
-        <Icon size={16} />
+        <Icon size={16} aria-hidden="true" />
       </span>
       <div>
         <b>{name}</b>
         <small>{detail || 'Readiness probe'}</small>
       </div>
-      <Badge tone={statusTone(value)}>{value}</Badge>
+      <Badge tone={statusTone(value)}>{formatStatusLabel(value)}</Badge>
     </div>
   );
 }
